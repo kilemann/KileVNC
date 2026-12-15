@@ -1,0 +1,42 @@
+name: Prøv APK i emulator
+
+# Startes manuelt: installerer nyeste release og styrer den mot ekte VNC-servere.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start VNC-servere
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools x11-apps x11-xserver-utils xterm xdotool >/dev/null
+          bash tools/emulator/servers.sh
+      - name: Hent nyeste APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download -p KileVNC.apk
+      - name: Slå på KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: python3 tools/emulator/drive.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skjermbilder
+          path: shots/
+          retention-days: 3

@@ -1,0 +1,102 @@
+"""Styrer appen med adb, som en bruker, og kontrollerer resultatet på serveren."""
+import os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+os.makedirs("shots", exist_ok=True)
+PKG = "no.kilemann.kilevnc"
+fails = []
+
+def adb(*a, raw=False):
+    r = subprocess.run(["adb", *a], capture_output=True)
+    return r.stdout if raw else r.stdout.decode(errors="replace")
+
+def shot(n):
+    open(f"shots/{n}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+
+def nodes():
+    for _ in range(5):
+        adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        try:
+            return list(ET.fromstring(adb("shell", "cat", "/sdcard/u.xml")).iter("node"))
+        except ET.ParseError:
+            time.sleep(1)
+    return []
+
+def find(label, wait=15):
+    end = time.time() + wait
+    while True:
+        for n in nodes():
+            if label in (n.get("text"), n.get("content-desc")):
+                x0, y0, x1, y1 = map(int, re.findall(r"\d+", n.get("bounds")))
+                return (x0 + x1) // 2, (y0 + y1) // 2
+        if time.time() > end:
+            return None
+
+def tap(label, index=None):
+    p = find(label)
+    if not p:
+        shot("mangler"); check(f"finner «{label}»", False); finish()
+    adb("shell", "input", "tap", *map(str, p)); time.sleep(0.7)
+
+def check(what, ok, extra=""):
+    print("OK   " if ok else "FEIL ", what, extra, flush=True)
+    if not ok: fails.append(what)
+
+def finish():
+    log = adb("logcat", "-d", "-b", "crash")
+    check("ingen krasj", PKG not in log, log[-3000:] if PKG in log else "")
+    sys.exit(1 if fails else 0)
+
+def add(name, host, port, password, first):
+    tap("Legg til enhet")
+    for label, value in (("Navn", name), ("IP-adresse eller maskinnavn", host), ("Passord", password)):
+        tap(label); adb("shell", "input", "text", value); time.sleep(0.5)
+    tap("Port")
+    for _ in range(4): adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", "KEYCODE_DEL")
+    adb("shell", "input", "text", str(port)); time.sleep(0.5)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK") if "mInputShown=true" in adb("shell", "dumpsys", "input_method") else None
+    time.sleep(1); shot(f"rediger-{name}"); tap("Lagre")
+
+def x(cmd, d=71):
+    return subprocess.run(cmd, shell=True, capture_output=True, env={**os.environ, "DISPLAY": f":{d}"}).stdout.decode()
+
+adb("install", "-r", "KileVNC.apk")
+adb("logcat", "-c")
+adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(5); shot("1-start")
+add("MiniPC", "10.0.2.2", 5971, "hemmelig", True)
+add("Pi", "10.0.2.2", 5972, "hemmelig", False)
+check("enheter i listen", bool(find("MiniPC")) and bool(find("Pi"))); shot("2-liste")
+
+tap("MiniPC"); time.sleep(5); shot("3-fjernstyring")
+check("ingen feilmelding", find("Prøv igjen", 1) is None)
+w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+view = next(n for n in nodes() if n.get("class") == "android.view.View" and n.get("focusable") == "true" and n.get("focused") == "true")
+x0, y0, x1, y1 = map(int, re.findall(r"\d+", view.get("bounds")))
+s = min((x1 - x0) / 1280, (y1 - y0) / 720)
+def at(ix, iy): return str(int((x0 + x1) / 2 + (ix - 640) * s)), str(int((y0 + y1) / 2 + (iy - 360) * s))
+adb("shell", "input", "tap", *at(400, 300)); time.sleep(1)
+loc = x("xdotool getmouselocation"); mx, my = map(int, re.findall(r"[xy]:(\d+)", loc))
+check("trykk treffer riktig sted", abs(mx - 400) < 6 and abs(my - 300) < 6, loc.strip())
+adb("shell", "input", "text", "Hei%sfra%sappen"); adb("shell", "input", "keyevent", "KEYCODE_ENTER"); time.sleep(1)
+typed = open("/tmp/typed.txt").read(); check("tastatur", typed == "Hei fra appen\n", repr(typed))
+tap("Vis tastatur"); time.sleep(2); shot("4-tastatur")
+check("skjermtastatur vises", "mInputShown=true" in adb("shell", "dumpsys", "input_method"))
+adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
+tap("Tilbake"); time.sleep(1)
+
+boxes = [n for n in nodes() if n.get("checkable") == "true"]
+for b in boxes:
+    c = list(map(int, re.findall(r"\d+", b.get("bounds")))); adb("shell", "input", "tap", str((c[0]+c[2])//2), str((c[1]+c[3])//2)); time.sleep(0.5)
+tap("Vis 2 skjermer samtidig"); time.sleep(6); shot("5-rutenett")
+tap("Pi"); time.sleep(3); shot("6-pi")
+check("RSA-AES-økt er kryptert", find("Kryptert økt", 5) is not None)
+
+# Hjem og tilbake: økten skal overleve
+adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(4)
+adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); x("xsetroot -solid '#2d7a4a'", 72); time.sleep(4); shot("7-tilbake")
+check("økten lever etter bakgrunn", find("Kryptert økt", 5) is not None and find("Prøv igjen", 1) is None)
+# Server nede
+subprocess.run(["pkill", "-f", "Xtigervnc :72"]); time.sleep(6); shot("8-brudd")
+check("brudd vises for brukeren", find("Prøv igjen", 12) is not None)
+tap("Tilbake"); tap("Koble fra og gå tilbake"); tap("Om appen"); time.sleep(1); shot("9-om")
+finish()
