@@ -54,7 +54,8 @@ def add(name, host, port, password, first):
     for label, value in (("Navn", name), ("IP-adresse eller maskinnavn", host), ("Passord", password)):
         tap(label); adb("shell", "input", "text", value); time.sleep(0.5)
     tap("Port")
-    for _ in range(4): adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", "KEYCODE_DEL")
+    time.sleep(0.5)
+    for k in ["KEYCODE_DEL"] * 5 + ["KEYCODE_FORWARD_DEL"] * 5: adb("shell", "input", "keyevent", k)
     adb("shell", "input", "text", str(port)); time.sleep(0.5)
     adb("shell", "input", "keyevent", "KEYCODE_BACK") if "mInputShown=true" in adb("shell", "dumpsys", "input_method") else None
     time.sleep(1); shot(f"rediger-{name}"); tap("Lagre")
