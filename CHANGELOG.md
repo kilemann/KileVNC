@@ -2,6 +2,12 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.1.1] – 2026-12-15
+
+### Rettet
+- Fysisk tastatur virker med en gang fjernskjermen åpnes, uten at du må trykke på skjermen først
+- Fjernskjermen har navn for skjermlesere
+
 ## [0.1.0] – 2026-12-15
 
 ### Nytt

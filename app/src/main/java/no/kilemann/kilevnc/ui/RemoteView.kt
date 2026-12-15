@@ -40,12 +40,13 @@ class RemoteView(context: Context, private val session: Session, private val int
         isFocusable = interactive
         isFocusableInTouchMode = interactive
         keepScreenOn = interactive
+        contentDescription = "Skjermen til ${session.device.name}"
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         session.viewers.add(viewer)
-        if (interactive) requestFocus()
+        if (interactive) post { requestFocus() } // Fysisk tastatur skal virke uten at man trykker først
     }
 
     override fun onDetachedFromWindow() {
@@ -149,6 +150,7 @@ class RemoteView(context: Context, private val session: Session, private val int
         scaler.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                requestFocus()
                 downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
                 moved = false; multi = false; multiMoved = false; longFired = false
                 wheel = 0f; restX = 0f; restY = 0f
@@ -243,6 +245,7 @@ class RemoteView(context: Context, private val session: Session, private val int
                 (if (s and MotionEvent.BUTTON_TERTIARY != 0) Button.MIDDLE else 0) or
                 (if (s and MotionEvent.BUTTON_SECONDARY != 0) Button.RIGHT else 0)
         }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
         moveTo(e.x, e.y)
         return true
     }
