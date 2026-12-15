@@ -68,6 +68,7 @@ def crash(t, e, tb):
 sys.excepthook = crash
 
 adb("install", "-r", "KileVNC.apk")
+adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c")
 adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(5); shot("1-start")
 add("MiniPC", "10.0.2.2", 5971, "hemmelig", True)
