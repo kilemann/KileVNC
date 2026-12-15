@@ -39,7 +39,9 @@ def tap(label, index=None):
     adb("shell", "input", "tap", *map(str, p)); time.sleep(0.7)
 
 def check(what, ok, extra=""):
-    print("OK   " if ok else "FEIL ", what, extra, flush=True)
+    line = f"{'OK   ' if ok else 'FEIL '} {what} {extra}"
+    print(line, flush=True)
+    with open("shots/resultat.txt", "a") as f: f.write(line + "\n")
     if not ok: fails.append(what)
 
 def finish():
@@ -59,6 +61,11 @@ def add(name, host, port, password, first):
 
 def x(cmd, d=71):
     return subprocess.run(cmd, shell=True, capture_output=True, env={**os.environ, "DISPLAY": f":{d}"}).stdout.decode()
+
+def crash(t, e, tb):
+    import traceback
+    check("testskriptet", False, "".join(traceback.format_exception(t, e, tb))); shot("avbrutt"); finish()
+sys.excepthook = crash
 
 adb("install", "-r", "KileVNC.apk")
 adb("logcat", "-c")

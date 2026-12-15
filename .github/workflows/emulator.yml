@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   emulator:
@@ -34,9 +34,9 @@ jobs:
           profile: pixel_7
           disable-animations: true
           script: python3 tools/emulator/drive.py
-      - uses: actions/upload-artifact@v4
+      - name: Legg resultatet på grenen «emulator-resultat» (overskrives hver gang)
         if: always()
-        with:
-          name: skjermbilder
-          path: shots/
-          retention-days: 3
+        run: |
+          cd shots && git init -q && git checkout -qb emulator-resultat && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Resultat fra emulatortest"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" emulator-resultat
