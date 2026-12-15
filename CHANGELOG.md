@@ -2,6 +2,12 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.1.2] – 2026-12-15
+
+### Rettet
+- Tastaturet spretter ikke lenger opp av seg selv når appen hentes fram igjen
+- Tastaturet lukkes når du forlater fjernskjermen
+
 ## [0.1.1] – 2026-12-15
 
 ### Rettet

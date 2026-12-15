@@ -92,8 +92,9 @@ adb("shell", "input", "text", "Hei%sfra%sappen"); adb("shell", "input", "keyeven
 typed = open("/tmp/typed.txt").read(); check("tastatur", typed == "Hei fra appen\n", repr(typed))
 tap("Vis tastatur"); time.sleep(2); shot("4-tastatur")
 check("skjermtastatur vises", "mInputShown=true" in adb("shell", "dumpsys", "input_method"))
-adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
-tap("Tilbake"); time.sleep(1)
+tap("Tilbake"); time.sleep(2)
+def keyboard(): return "mInputShown=true" in adb("shell", "dumpsys", "input_method")
+check("tastaturet lukkes når man går ut", not keyboard())
 
 boxes = [n for n in nodes() if n.get("checkable") == "true"]
 for b in boxes:
@@ -106,6 +107,7 @@ check("RSA-AES-økt er kryptert", find("Kryptert økt", 5) is not None)
 adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(4)
 adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); x("xsetroot -solid '#2d7a4a'", 72); time.sleep(4); shot("7-tilbake")
 check("økten lever etter bakgrunn", find("Kryptert økt", 5) is not None and find("Prøv igjen", 1) is None)
+check("tastaturet holder seg lukket etter bakgrunn", not keyboard())
 # Server nede
 subprocess.run(["pkill", "-f", "Xtigervnc :72"]); time.sleep(6); shot("8-brudd")
 check("brudd vises for brukeren", find("Prøv igjen", 12) is not None)

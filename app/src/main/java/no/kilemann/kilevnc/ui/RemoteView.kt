@@ -54,6 +54,7 @@ class RemoteView(context: Context, private val session: Session, private val int
         removeCallbacks(longPress)
         releaseButtons()
         releaseKeys()
+        if (interactive) inputMethods().hideSoftInputFromWindow(windowToken, 0)
         super.onDetachedFromWindow()
     }
 
@@ -323,8 +324,10 @@ class RemoteView(context: Context, private val session: Session, private val int
 
     fun showKeyboard() {
         requestFocus()
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, 0)
+        inputMethods().showSoftInput(this, 0)
     }
+
+    private fun inputMethods() = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     override fun onCheckIsTextEditor() = interactive
 
