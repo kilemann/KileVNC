@@ -1,0 +1,51 @@
+package no.kilemann.kilevnc
+
+import no.kilemann.kilevnc.ui.Viewport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewportTest {
+    private fun vp() = Viewport().apply { setView(1000f, 2000f); setImage(2000, 1000) }
+
+    @Test fun tilpassesOgSentreres() {
+        val v = vp()
+        assertEquals(0.5f, v.scale, 0.001f)
+        assertEquals(750f, v.top, 0.001f)
+        assertEquals(1000, v.imageX(500f))
+        assertEquals(500, v.imageY(1000f))
+        assertFalse(v.zoomed)
+    }
+
+    @Test fun punktetUnderFingrenStårStilleVedZoom() {
+        val v = vp()
+        val x = v.imageX(400f)
+        v.zoom(4f, 400f, 1000f)
+        assertTrue(v.zoomed)
+        assertEquals(x.toFloat(), v.imageX(400f).toFloat(), 1f)
+    }
+
+    @Test fun trykkUtenforBildetHavnerPåKanten() {
+        val v = vp()
+        assertEquals(0, v.imageY(10f))
+        assertEquals(999, v.imageY(1990f))
+    }
+
+    @Test fun tastaturBeholderZoomMenTilpasserEllers() {
+        val v = vp()
+        v.setView(1000f, 1200f)
+        assertEquals(350f, v.top, 0.001f)
+        v.zoom(3f, 500f, 600f)
+        v.setView(1000f, 900f)
+        assertEquals(1.5f, v.scale, 0.001f)
+    }
+
+    @Test fun pekerenHoldesSynligIStyreplate() {
+        val v = vp()
+        v.zoom(4f, 0f, 1000f)
+        v.reveal(1500f, 500f)
+        val sx = v.left + 1500f * v.scale
+        assertTrue(sx in 0f..1000f)
+    }
+}

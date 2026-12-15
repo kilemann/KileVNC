@@ -1,0 +1,205 @@
+package no.kilemann.kilevnc.ui
+
+import android.app.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import no.kilemann.kilevnc.data.AppViewModel
+import no.kilemann.kilevnc.data.Phase
+import no.kilemann.kilevnc.data.Screen
+import no.kilemann.kilevnc.data.Session
+import no.kilemann.kilevnc.rfb.Keysym
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GridScreen(vm: AppViewModel) {
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("${vm.sessions.size} skjermer") },
+            navigationIcon = { IconButton({ vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Koble fra og gå tilbake") } },
+        )
+    }) { pad ->
+        LazyVerticalGrid(
+            GridCells.Adaptive(300.dp), Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(vm.sessions, key = { it.device.id }) { s ->
+                Column(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { vm.go(Screen.Remote(s.device.id, fromGrid = true)) },
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                        AndroidView({ RemoteView(it, s, interactive = false) }, Modifier.fillMaxSize())
+                        StatusOverlay(s, compact = true)
+                    }
+                    Text(s.device.name, Modifier.padding(12.dp, 8.dp), style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RemoteScreen(vm: AppViewModel, session: Session) {
+    HideSystemBars()
+    var view by remember { mutableStateOf<RemoteView?>(null) }
+    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(
+                { RemoteView(it, session, interactive = true).also { v -> view = v } }, Modifier.fillMaxSize(),
+                update = { it.trackpad = vm.trackpad; it.invalidate() },
+            )
+            StatusOverlay(session, compact = false)
+        }
+        Toolbar(vm, session, view)
+    }
+}
+
+@Composable
+private fun HideSystemBars() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
+@Composable
+private fun StatusOverlay(s: Session, compact: Boolean) {
+    if (s.phase == Phase.CONNECTED) return
+    Column(
+        Modifier.fillMaxSize().background(Color(0xB0000000)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (s.phase == Phase.CONNECTING) CircularProgressIndicator()
+        Text(s.message, color = Color.White, textAlign = TextAlign.Center,
+            style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge)
+        if (s.phase == Phase.WAITING) Text("Prøver igjen automatisk", color = Color(0xFFB4C2C4), style = MaterialTheme.typography.bodySmall)
+        if (!compact && s.phase != Phase.CONNECTING) {
+            if (s.changedKey != null) Button(s::acceptChangedKey) { Text("Godta ny nøkkel") }
+            else Button(s::retryNow) { Text("Prøv igjen") }
+        }
+    }
+}
+
+@Composable
+private fun Toolbar(vm: AppViewModel, s: Session, view: RemoteView?) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton({ vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
+        IconButton({ view?.showKeyboard() }) { Icon(Icons.Filled.Keyboard, "Vis tastatur") }
+        IconButton(vm::toggleTrackpad) {
+            Icon(if (vm.trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp, if (vm.trackpad) "Styreplate. Bytt til berøring" else "Berøring. Bytt til styreplate")
+        }
+        IconButton({ view?.fitScreen() }) { Icon(Icons.Filled.FitScreen, "Tilpass til skjermen") }
+        if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.primary)
+        Key("Esc") { s.type(Keysym.ESCAPE) }
+        Key("Tab") { s.type(Keysym.TAB) }
+        ModifierKey("Ctrl", Keysym.CTRL, s)
+        ModifierKey("Alt", Keysym.ALT, s)
+        ModifierKey("Shift", Keysym.SHIFT, s)
+        ModifierKey("Win", Keysym.SUPER, s)
+        Key("←") { s.type(Keysym.LEFT) }
+        Key("↑") { s.type(Keysym.UP) }
+        Key("↓") { s.type(Keysym.DOWN) }
+        Key("→") { s.type(Keysym.RIGHT) }
+        MoreKeys(s)
+    }
+}
+
+@Composable
+private fun Key(label: String, onClick: () -> Unit) =
+    TextButton(onClick, contentPadding = PaddingValues(10.dp, 8.dp)) { Text(label, color = MaterialTheme.colorScheme.onSurface) }
+
+/** Låses til neste tastetrykk. Win-tasten alene sendes ved å trykke to ganger. */
+@Composable
+private fun ModifierKey(label: String, keysym: Int, s: Session) {
+    val on = keysym in s.modifiers
+    TextButton(
+        {
+            s.toggleModifier(keysym)
+            if (on && keysym == Keysym.SUPER) s.type(keysym)
+        },
+        if (on) Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier,
+        contentPadding = PaddingValues(10.dp, 8.dp),
+    ) { Text(label, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
+}
+
+@Composable
+private fun MoreKeys(s: Session) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Key("Flere") { open = true }
+        DropdownMenu(open, { open = false }) {
+            @Composable
+            fun item(label: String, action: () -> Unit) = DropdownMenuItem({ Text(label) }, { open = false; action() })
+            item("Ctrl+Alt+Del") {
+                s.key(Keysym.CTRL, true); s.key(Keysym.ALT, true)
+                s.key(Keysym.DELETE, true); s.key(Keysym.DELETE, false)
+                s.key(Keysym.ALT, false); s.key(Keysym.CTRL, false)
+            }
+            item("Delete") { s.type(Keysym.DELETE) }
+            item("Home") { s.type(Keysym.HOME) }
+            item("End") { s.type(Keysym.END) }
+            item("Page Up") { s.type(Keysym.PAGE_UP) }
+            item("Page Down") { s.type(Keysym.PAGE_DOWN) }
+            for (n in 1..12) item("F$n") { s.type(Keysym.f(n)) }
+        }
+    }
+}

@@ -1,0 +1,96 @@
+package no.kilemann.kilevnc.data
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+
+sealed interface Screen {
+    data object Devices : Screen
+    data object Info : Screen
+    data class Edit(val device: Device, val isNew: Boolean) : Screen
+    data object Grid : Screen
+    /** [fromGrid] avgjør hvor tilbake-knappen går. */
+    data class Remote(val id: String, val fromGrid: Boolean) : Screen
+}
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = DeviceStore(app)
+    private val settings = app.getSharedPreferences("valg", 0)
+
+    val devices = mutableStateListOf<Device>().apply { addAll(store.load()) }
+    val sessions = mutableStateListOf<Session>()
+    var selected by mutableStateOf(emptySet<String>())
+        private set
+    var screen by mutableStateOf<Screen>(Screen.Devices)
+        private set
+    var trackpad by mutableStateOf(settings.getBoolean("styreplate", false))
+        private set
+    private var visible = false
+
+    fun session(id: String) = sessions.firstOrNull { it.device.id == id }
+    fun toggleSelected(id: String) { selected = if (id in selected) selected - id else selected + id }
+    fun toggleTrackpad() { trackpad = !trackpad; settings.edit().putBoolean("styreplate", trackpad).apply() }
+
+    fun go(s: Screen) { screen = s; applyRates() }
+
+    fun openOne(id: String) { keepOnly(setOf(id)); go(Screen.Remote(id, fromGrid = false)) }
+    fun openSelected() { keepOnly(selected); go(Screen.Grid) }
+
+    fun back() = when (val s = screen) {
+        is Screen.Remote -> if (s.fromGrid) go(Screen.Grid) else disconnectAll()
+        is Screen.Grid -> disconnectAll()
+        else -> go(Screen.Devices)
+    }
+
+    private fun disconnectAll() { keepOnly(emptySet()); go(Screen.Devices) }
+
+    private fun keepOnly(ids: Set<String>) {
+        sessions.filter { it.device.id !in ids }.forEach { it.close(); sessions.remove(it) }
+        devices.filter { it.id in ids && session(it.id) == null }.forEach { d ->
+            sessions.add(Session(d, ::rememberKey).also { it.connect() })
+        }
+    }
+
+    private fun rememberKey(id: String, key: String) {
+        val i = devices.indexOfFirst { it.id == id }
+        if (i >= 0) { devices[i] = devices[i].copy(serverKey = key); store.save(devices) }
+    }
+
+    fun saveDevice(d: Device) {
+        val i = devices.indexOfFirst { it.id == d.id }
+        if (i >= 0) {
+            val old = devices[i]
+            // Ny adresse er en ny maskin, så den gamle nøkkelen gjelder ikke lenger
+            devices[i] = if (old.host != d.host || old.port != d.port) d.copy(serverKey = null) else d
+        } else devices.add(d)
+        store.save(devices)
+        go(Screen.Devices)
+    }
+
+    fun deleteDevice(id: String) {
+        devices.removeAll { it.id == id }
+        selected = selected - id
+        store.save(devices)
+        go(Screen.Devices)
+    }
+
+    fun setVisible(v: Boolean) { visible = v; applyRates() }
+
+    /** Full fart på skjermen du betjener, 2 bilder/s i rutenettet, og ingenting når det ikke vises. */
+    private fun applyRates() {
+        val s = screen
+        sessions.forEach {
+            it.setRate(when {
+                !visible -> null
+                s is Screen.Remote -> if (it.device.id == s.id) 0L else null
+                s is Screen.Grid -> 500L
+                else -> null
+            })
+        }
+    }
+
+    override fun onCleared() { sessions.forEach { it.close() } }
+}
