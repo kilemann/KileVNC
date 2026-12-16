@@ -53,6 +53,12 @@ class CoreTest {
         assertEquals("a\nb ?", String(Clipboard.encodeClassic("a\r\nb €"), Charsets.ISO_8859_1))
     }
 
+    @Test fun gjenkjennerServereSomVilHaUtf8() {
+        assertEquals(true, Clipboard.passesBytesThrough("minipc:0"))
+        assertEquals(false, Clipboard.passesBytesThrough("KONTOR-PC"))
+        assertEquals(false, Clipboard.passesBytesThrough("pc ( 192.168.1.2 ) - service mode"))
+    }
+
     @Test fun ødelagtUtklippAvvisesUtenKrasj() {
         assertEquals(null, Clipboard.unpack(byteArrayOf(1, 2, 3, 4), 0))
         assertEquals(null, Clipboard.unpack(Clipboard.pack("hei").copyOf(6), 0))

@@ -2,6 +2,14 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.6.1] – 2026-12-16
+
+### Nytt
+- «Skriv inn som tastetrykk» under «Utklipp». Virker også der det ikke går an å lime inn, f.eks. på en innloggingsskjerm
+
+### Rettet
+- Lim inn fra telefonen til x11vnc virker nå med æøå, € og emoji. Før forsvant teksten i mange programmer
+
 ## [0.6.0] – 2026-12-16
 
 ### Nytt
@@ -35,7 +43,7 @@ Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 ### Nytt
 - Delt utklippstavle for tekst. Det du kopierer på maskinen du styrer, havner på telefonen (kan slås av)
 - «Utklipp» i verktøylinjen: kopier, lim inn, lim inn i terminal, eller send uten å lime inn
-- Alle tegn støttes når serveren gjør det. Til x11vnc går bare Latin-1: æøå virker, men ikke € og emoji
+- Alle tegn støttes når serveren gjør det
 
 ## [0.2.1] – 2026-12-16
 

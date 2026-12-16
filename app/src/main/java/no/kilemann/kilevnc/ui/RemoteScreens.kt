@@ -261,12 +261,12 @@ private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, la
     var open by remember { mutableStateOf(false) }
 
     /** Telefonens utklippstavle leses bare når du velger et av disse punktene. */
-    fun send(then: () -> Unit) {
+    fun send(limit: Int = 500_000, transfer: (String) -> Boolean = s::sendClipboard, then: () -> Unit = {}) {
         val text = context.clipboard().primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
         val problem = when {
             text.isEmpty() -> "Det er ingen tekst på utklippstavlen"
-            text.length > 500_000 -> "Teksten er for lang til å sendes"
-            else -> { val all = s.sendClipboard(text); then(); if (all) null else "Serveren støtter kanskje ikke alle tegnene, f.eks. €" }
+            text.length > limit -> "Teksten er for lang til å sendes"
+            else -> { val all = transfer(text); then(); if (all) null else "Serveren støtter kanskje ikke alle tegnene, f.eks. €" }
         }
         if (problem != null) Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
     }
@@ -279,7 +279,8 @@ private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, la
             item("Kopier (Ctrl+C)") { s.shortcut('c'.code, Keysym.CTRL) }
             item("Lim inn (Ctrl+V)") { send { s.shortcut('v'.code, Keysym.CTRL) } }
             item("Lim inn i terminal (Ctrl+Shift+V)") { send { s.shortcut('V'.code, Keysym.CTRL, Keysym.SHIFT) } }
-            item("Send uten å lime inn") { send {} }
+            item("Skriv inn som tastetrykk") { send(limit = 2_000, transfer = { s.typeText(it); true }) }
+            item("Send uten å lime inn") { send() }
             HorizontalDivider()
             DropdownMenuItem(
                 { Text("Hent kopiert tekst automatisk") }, vm::toggleAutoCopy,

@@ -23,6 +23,6 @@ echo "== TigerVNC, betjening"; run input 5971 :71 resize
 echo "== x11vnc, bilde"; run picture 5973 :73
 echo "== x11vnc, innlogging"; run auth 5973 :73 2 ""
 echo "== x11vnc, betjening"; run input 5973 :73 nei
-echo "== Utklippstavle"; run clip 5971 :71 UTF8_STRING 1; run clip 5973 :73 STRING 65
+echo "== Utklippstavle"; run clip 5971 :71 UTF8_STRING 1; run clip 5973 :73 UTF8_STRING 65
 echo "== Brudd"; run freeze 5971 :71 $A; run down 5999 :71
 [ -z "$FAILED" ] && echo "ALT OK" || { echo "NOE FEILET"; exit 1; }

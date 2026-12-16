@@ -211,7 +211,7 @@ fun InfoScreen(vm: AppViewModel) {
             Text("Musepanel", style = head)
             Text("«Mus» viser et flytende panel med venstre knapp, rullehjul og høyre knapp. Flytt pekeren med én finger på skjermen.\nHold «Venstre» og dra på skjermen med en annen finger for å merke eller flytte.\nHjulet: trykk på en pil, hold den inne, eller dra opp og ned.\nLås Ctrl eller Shift under «Taster» for å merke flere enkeltting. Trykk på tasten igjen når du er ferdig.\nDra i feltet nederst for å flytte panelet.")
             Text("Utklippstavle", style = head)
-            Text("Tekst du kopierer på maskinen, havner på telefonen mens du styrer den. Slå det av under «Utklipp» i verktøylinjen.\nTelefonens utklippstavle sendes bare når du velger «Lim inn» eller «Send». På Linux kan det å merke tekst telle som kopiering.")
+            Text("Tekst du kopierer på maskinen, havner på telefonen mens du styrer den. Slå det av under «Utklipp» i verktøylinjen.\nTelefonens utklippstavle sendes bare når du velger «Lim inn», «Skriv inn» eller «Send».\n«Skriv inn som tastetrykk» virker også der det ikke går an å lime inn, f.eks. på en innloggingsskjerm. På Linux kan det å merke tekst telle som kopiering.")
             Text("Sikkerhet", style = head)
             Text("Hengelås i verktøylinjen betyr at hele økten er kryptert (RSA-AES). Uten hengelås går bildet, utklippstavlen og det du skriver ukryptert, så bruk VPN utenfor hjemmenettet.")
             Text("Endringslogg", style = head)

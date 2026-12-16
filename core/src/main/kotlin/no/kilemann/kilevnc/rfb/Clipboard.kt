@@ -27,6 +27,11 @@ internal object Clipboard {
     /** Tegn utenfor Latin-1 blir til «?». */
     fun encodeClassic(s: String): ByteArray = s.replace("\r\n", "\n").toByteArray(Charsets.ISO_8859_1)
 
+    fun encodeUtf8(s: String): ByteArray = s.replace("\r\n", "\n").toByteArray()
+
+    /** x11vnc kaller seg «maskin:0». Den og wayvnc sender bytene uendret videre, uansett hva standarden sier. */
+    fun passesBytesThrough(serverName: String) = Regex(".+:\\d+").matches(serverName) || serverName.equals("WayVNC", ignoreCase = true)
+
     /** Lengde, tekst med CRLF og avsluttende null, alt pakket med zlib. */
     fun pack(s: String): ByteArray {
         val t = (s.replace("\r\n", "\n").replace("\n", "\r\n") + "\u0000").toByteArray()

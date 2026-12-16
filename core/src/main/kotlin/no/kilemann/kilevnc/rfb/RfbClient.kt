@@ -72,6 +72,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
     private var serverClipboard = 0
     private var serverUnsolicited = 0L
     private var offered: String? = null
+    @Volatile private var serverName = ""
 
     /** Sant når serveren sikkert tar imot alle tegn. Ellers er bare Latin-1 (inkludert æøå) trygt. */
     @Volatile var clipboardUtf8 = false
@@ -173,6 +174,8 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         val h = inp.u16()
         inp.skip(16) // Serverens pikselformat; vi ber om vårt eget
         val name = inp.text(64 * 1024, "maskinnavn")
+        serverName = name
+        clipboardUtf8 = Clipboard.passesBytesThrough(name)
 
         Msg().u8(0).u8(0).u8(0).u8(0)
             .u8(32).u8(24).u8(0).u8(1)
@@ -225,7 +228,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         when {
             flags and Clipboard.CAPS != 0 -> {
                 val limit = if (flags and Clipboard.TEXT != 0 && n >= 8) java.nio.ByteBuffer.wrap(b, 4, 4).int else 0
-                clipboardUtf8 = flags and Clipboard.TEXT != 0 && flags and Clipboard.NOTIFY != 0
+                if (flags and Clipboard.TEXT != 0) clipboardUtf8 = true
                 post {
                     serverClipboard = flags
                     serverUnsolicited = limit.toLong() and 0xFFFFFFFFL
@@ -384,9 +387,10 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         val known = serverClipboard and Clipboard.TEXT != 0
         // LibVNCServer (x11vnc) melder støtte for UTF-8 uten «notify», men kaster ofte teksten. Derfor går
         // den klassiske meldingen først; en server som virkelig støtter UTF-8, erstatter den med neste melding.
+        // x11vnc gir bytene uendret videre til programmer som ber om UTF-8, så de må sendes som UTF-8.
         val trusted = known && serverClipboard and Clipboard.NOTIFY != 0
         if (!trusted) {
-            val b = Clipboard.encodeClassic(text)
+            val b = if (known || Clipboard.passesBytesThrough(serverName)) Clipboard.encodeUtf8(text) else Clipboard.encodeClassic(text)
             Msg(b.size + 8).u8(6).u8(0).u16(0).i32(b.size).raw(b).sendTo(out)
             if (!known || text.all { it.code <= 0xFF }) return@post
         }
