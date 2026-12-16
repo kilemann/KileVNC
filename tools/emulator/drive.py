@@ -95,12 +95,18 @@ check("skjermtastatur vises", "mInputShown=true" in adb("shell", "dumpsys", "inp
 tap("Koble fra"); time.sleep(1); shot("4b-bekreft")
 check("spør før frakobling", find("Koble fra MiniPC?", 5) is not None)
 tap("Avbryt"); time.sleep(1)
+opened = 0
+for _ in range(5):
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"): tap("Tastatur"); time.sleep(1.5)
+    tap("Tastatur"); time.sleep(1.5)
+    opened += "mInputShown=true" in adb("shell", "dumpsys", "input_method")
+check("tastaturet åpnes hver gang", opened == 5, f"{opened} av 5"); shot("4b2-staaende-tastatur")
 check("avbryt beholder økten", find("Skjermen til MiniPC", 5) is not None)
 # Liggende: skjermen skal ikke krympe når tastaturet åpnes
 adb("shell", "settings", "put", "system", "accelerometer_rotation", "0"); adb("shell", "settings", "put", "system", "user_rotation", "1")
 time.sleep(3); adb("shell", "input", "keyevent", "KEYCODE_BACK") if "mInputShown=true" in adb("shell", "dumpsys", "input_method") else None
 time.sleep(2); shot("4c-liggende")
-tap("Tastatur"); time.sleep(3); shot("4d-liggende-tastatur"); tap("Tastatur"); time.sleep(2)
+tap("Tastatur"); time.sleep(3); shot("4d-liggende-tastatur"); adb("shell", "input", "text", "ny%stekst"); time.sleep(2); shot("4d2-skriver"); tap("Tastatur"); time.sleep(2)
 check("tastaturknappen lukker også", "mInputShown=true" not in adb("shell", "dumpsys", "input_method")); shot("4e-liggende-lukket")
 tap("Tastatur"); time.sleep(2)
 adb("shell", "settings", "put", "system", "user_rotation", "0"); time.sleep(3)

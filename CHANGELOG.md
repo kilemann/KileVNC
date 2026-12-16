@@ -2,6 +2,14 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.2.1] – 2026-12-16
+
+### Endret
+- Når tastaturet dekker noe av fjernskjermen, følger utsnittet teksten mens du skriver
+
+### Rettet
+- Tastaturknappen åpner tastaturet på første trykk
+
 ## [0.2.0] – 2026-12-16
 
 ### Endret

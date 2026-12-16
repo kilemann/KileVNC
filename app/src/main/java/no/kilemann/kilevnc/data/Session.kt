@@ -3,6 +3,7 @@ package no.kilemann.kilevnc.data
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -48,6 +49,9 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     @Volatile var pointerY = 0
         private set
     val viewers = CopyOnWriteArraySet<() -> Unit>()
+    /** Får midten av det lille området som endret seg rett etter et tastetrykk, altså der teksten havner. */
+    @Volatile var onTyped: ((x: Int, y: Int) -> Unit)? = null
+    @Volatile private var lastKey = 0L
 
     private val main = Handler(Looper.getMainLooper())
     private var client: RfbClient? = null
@@ -129,7 +133,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         pointer(pointerX, pointerY, 0)
     }
 
-    fun key(keysym: Int, down: Boolean) { client?.key(keysym, down) }
+    fun key(keysym: Int, down: Boolean) { lastKey = SystemClock.uptimeMillis(); client?.key(keysym, down) }
 
     /** Trykker en tast sammen med eventuelle låste Ctrl/Alt/Shift, og slipper dem etterpå. */
     fun type(keysym: Int) {
@@ -180,6 +184,8 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
             if (b.width != fb.width || b.height != fb.height) return
             // Samme tråd som dekoderen skriver på, så piksellåsen er ikke nødvendig her
             b.setPixels(fb.pixels, y * fb.width + x, fb.width, x, y, w, h)
+            // Store endringer er vinduer og rulling, ikke tekst
+            if (h <= 120 && w <= fb.width / 2 && SystemClock.uptimeMillis() - lastKey < 500) onTyped?.invoke(x + w / 2, y + h / 2)
             changed()
         }
 

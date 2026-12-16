@@ -46,11 +46,16 @@ class RemoteView(context: Context, private val session: Session, private val int
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         session.viewers.add(viewer)
+        if (interactive) session.onTyped = { x, y ->
+            post { if (height < fullHeight) { vp.reveal(x.toFloat(), y.toFloat()); invalidate() } }
+        }
         if (interactive) post { requestFocus() } // Fysisk tastatur skal virke uten at man trykker først
     }
 
     override fun onDetachedFromWindow() {
         session.viewers.remove(viewer)
+        if (interactive) session.onTyped = null
+        removeCallbacks(openKeyboard)
         removeCallbacks(longPress)
         releaseButtons()
         releaseKeys()
@@ -332,10 +337,24 @@ class RemoteView(context: Context, private val session: Session, private val int
 
     fun showKeyboard() {
         requestFocus()
-        inputMethods().showSoftInput(this, 0)
+        keyboardTries = 0
+        removeCallbacks(openKeyboard)
+        post(openKeyboard)
     }
 
-    fun hideKeyboard() { inputMethods().hideSoftInputFromWindow(windowToken, 0) }
+    private var keyboardTries = 0
+    /** Android avviser forespørselen til flaten er koblet til tastaturet, så den gjentas kort tid ved behov. */
+    private val openKeyboard = object : Runnable {
+        override fun run() {
+            val ok = inputMethods().isActive(this@RemoteView) && inputMethods().showSoftInput(this@RemoteView, 0)
+            if (!ok && keyboardTries++ < 20) postDelayed(this, 50)
+        }
+    }
+
+    fun hideKeyboard() {
+        removeCallbacks(openKeyboard)
+        inputMethods().hideSoftInputFromWindow(windowToken, 0)
+    }
 
     private fun inputMethods() = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
