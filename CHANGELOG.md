@@ -6,9 +6,7 @@ Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
 ### Endret
 - Når tastaturet dekker noe av fjernskjermen, følger utsnittet teksten mens du skriver
-
-### Rettet
-- Tastaturknappen åpner tastaturet på første trykk
+- Tastaturknappen prøver igjen hvis Android ikke er klar til å åpne tastaturet
 
 ## [0.2.0] – 2026-12-16
 
