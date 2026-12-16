@@ -141,7 +141,13 @@ def travel(ms):
     return a - int(re.search(r"x:(\d+)", x("xdotool getmouselocation"))[1])
 slow = travel(1500)
 tap("Styreplate"); time.sleep(1); shot("3e-pekerfart"); n = next(n for n in nodes() if n.get("content-desc") == "Pekerfart")
-b = list(map(int, re.findall(r"\d+", n.get("bounds")))); press(b[2] - 12, (b[1] + b[3]) // 2); shot("3f-full-fart")
+b = list(map(int, re.findall(r"\d+", n.get("bounds")))); 
+def label(): return next((n.get("text") for n in nodes() if n.get("text", "").startswith("Pekerfart:")), "?")
+cy = (b[1] + b[3]) // 2; press(b[2] - 12, cy); tapped = label()
+thumb = b[0] + (b[2] - b[0]) // 7 if tapped.endswith(" 1 ×") else b[2] - 12
+adb("shell", "input", "swipe", str(thumb), str(cy), str((b[0] + b[2]) // 2), str(cy), "600"); time.sleep(0.5); middle = label()
+adb("shell", "input", "swipe", str((b[0] + b[2]) // 2), str(cy), str(b[2] + 20), str(cy), "600"); time.sleep(0.5)
+check("glidebryteren kan dras", label() == "Pekerfart: 4 ×", f"trykk: {tapped}, halvveis: {middle}, slutt: {label()}, ramme {b}"); shot("3f-full-fart")
 adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 fast = travel(1500); check("pekerfart 4x flytter pekeren 4 ganger så langt", 3.5 < fast / max(slow, 1) < 4.5, f"{slow} mot {fast} piksler")
 tap("Styreplate"); time.sleep(1); press(b[0] + (b[2] - b[0]) // 7, (b[1] + b[3]) // 2); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
