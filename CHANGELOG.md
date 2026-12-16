@@ -2,6 +2,13 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.3.0] – 2026-12-16
+
+### Nytt
+- Delt utklippstavle for tekst. Det du kopierer på maskinen du styrer, havner på telefonen (kan slås av)
+- «Utklipp» i verktøylinjen: kopier, lim inn, lim inn i terminal, eller send uten å lime inn
+- Alle tegn støttes når serveren gjør det. Til x11vnc går bare Latin-1: æøå virker, men ikke € og emoji
+
 ## [0.2.1] – 2026-12-16
 
 ### Endret
@@ -46,4 +53,4 @@ Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
 ### Kjente begrensninger
 - TLS/VeNCrypt, MS-Logon og RealVNCs egen innlogging støttes ikke ennå; slå på «VNC-passord» i serveren
-- Utklippstavle, lyd og filoverføring er ikke med
+- Lyd og filoverføring er ikke med (utklippstavlen kom i 0.3.0)

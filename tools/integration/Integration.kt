@@ -6,6 +6,8 @@ import java.util.concurrent.*
 class Probe(cfg: RfbConfig) : RfbListener {
     val up = CountDownLatch(1); val closed = CountDownLatch(1)
     @Volatile var fb: Framebuffer? = null; @Volatile var error: RfbException? = null
+    val clips = java.util.Collections.synchronizedList(mutableListOf<String>())
+    override fun onClipboard(text: String) { clips += text }
     @Volatile var sec = 0; @Volatile var name = ""; @Volatile var cursors = 0; @Volatile var updates = 0
     val client = RfbClient(cfg, this)
     override fun onConnected(name: String, securityType: Int) { sec = securityType; this.name = name }
@@ -86,6 +88,20 @@ fun main(a: Array<String>) {
             p.client.setPaused(true); Thread.sleep(300); sh(display, "xsetroot -solid '#225577'"); Thread.sleep(700); val u = p.updates
             sh(display, "xsetroot -solid '#775522'"); Thread.sleep(700); check("pause", p.updates == u, "${p.updates - u} oppdateringer i pause")
             p.client.setPaused(false); check("fortsett", diff(p, display) == "", diff(p, display)); p.client.close()
+        }
+        "clip" -> {
+            val p = Probe(RfbConfig("127.0.0.1", port, password = "hemmelig")); p.client.start(); p.up.await(10, TimeUnit.SECONDS); Thread.sleep(a[4].toLong() * 1000) // x11vnc venter 15 s etter tilkobling, og 45 s uten skrivebord
+            fun copy(s: String) { File("/tmp/clip.txt").writeText(s); sh(display, "xclip -selection clipboard -i /tmp/clip.txt >/dev/null 2>&1"); repeat(60) { if (p.clips.lastOrNull() != s) Thread.sleep(200) } }
+            fun paste() = String(sh(display, "timeout 5 xclip -selection clipboard -o -t ${a[3]}"), if (a[3] == "STRING") Charsets.ISO_8859_1 else Charsets.UTF_8)
+            println("      server tar imot UTF-8: ${p.client.clipboardUtf8}")
+            copy("Blåbær på øya\nlinje 2"); check("fra maskinen, æøå", p.clips.lastOrNull() == "Blåbær på øya\nlinje 2", p.clips.toString())
+            p.client.sendClipboard("Ærlig talt, Åse"); Thread.sleep(1000); paste().let { check("til maskinen, æøå", it == "Ærlig talt, Åse", it) }
+            val euro = "100 € 😀"; val long = "linje æ\n".repeat(20_000)
+            copy(euro); val got = p.clips.lastOrNull(); println("      fra maskinen, € og emoji: $got")
+            p.client.sendClipboard(euro); Thread.sleep(1000); val back = paste(); println("      til maskinen, € og emoji: $back")
+            if (p.client.clipboardUtf8) check("alle tegn begge veier", got == euro && back == euro)
+            p.client.sendClipboard(long); Thread.sleep(1500); paste().let { check("lang tekst", it == long, "${it.length} av ${long.length} tegn") }
+            check("tilkoblingen lever", p.error == null && p.closed.count == 1L, p.error?.message ?: ""); p.client.close()
         }
         "freeze" -> {
             val p = Probe(RfbConfig("127.0.0.1", port, password = "hemmelig", silenceLimitMs = 15_000)); p.client.start(); p.up.await(10, TimeUnit.SECONDS)

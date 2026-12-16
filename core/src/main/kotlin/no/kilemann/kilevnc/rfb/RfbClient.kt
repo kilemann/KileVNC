@@ -33,6 +33,8 @@ interface RfbListener {
     fun onDamage(fb: Framebuffer, x: Int, y: Int, w: Int, h: Int) {}
     fun onCursor(cursor: CursorImage?) {}
     fun onPointerPos(x: Int, y: Int) {}
+    /** Noen har kopiert tekst på maskinen. */
+    fun onClipboard(text: String) {}
     /** Kalles nøyaktig én gang. [error] er null når brukeren selv koblet fra. */
     fun onClosed(error: RfbException?) {}
 }
@@ -66,6 +68,14 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
     private var requestTimed = false
     private var lastRequest = 0L
     private var watchSince = 0L
+
+    private var serverClipboard = 0
+    private var serverUnsolicited = 0L
+    private var offered: String? = null
+
+    /** Sant når serveren sikkert tar imot alle tegn. Ellers er bare Latin-1 (inkludert æøå) trygt. */
+    @Volatile var clipboardUtf8 = false
+        private set
 
     private val raw = RawDecoder()
     private val hextile = HextileDecoder()
@@ -195,8 +205,40 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
             0 -> update()
             1 -> { inp.skip(3); inp.skip(inp.u16() * 6L) }
             2 -> {}
-            3 -> { inp.skip(3); inp.skip(inp.i32().toLong() and 0xFFFFFFFFL) }
+            3 -> cutText()
             else -> throw RfbException("Ukjent melding fra serveren (type $t)")
+        }
+    }
+
+    private fun cutText() {
+        inp.skip(3)
+        val len = inp.i32()
+        if (len >= 0) {
+            if (len > Clipboard.MAX_BYTES) inp.skip(len.toLong())
+            else Clipboard.decodeClassic(inp.bytes(len)).let { if (it.isNotEmpty()) listener.onClipboard(it) }
+            return
+        }
+        val n = -len.toLong()
+        if (n < 4 || n > 4L * Clipboard.MAX_BYTES) { inp.skip(n); return }
+        val b = inp.bytes(n.toInt())
+        val flags = java.nio.ByteBuffer.wrap(b).int
+        when {
+            flags and Clipboard.CAPS != 0 -> {
+                val limit = if (flags and Clipboard.TEXT != 0 && n >= 8) java.nio.ByteBuffer.wrap(b, 4, 4).int else 0
+                clipboardUtf8 = flags and Clipboard.TEXT != 0 && flags and Clipboard.NOTIFY != 0
+                post {
+                    serverClipboard = flags
+                    serverUnsolicited = limit.toLong() and 0xFFFFFFFFL
+                    sendExtended(Clipboard.CAPS or Clipboard.REQUEST or Clipboard.PEEK or Clipboard.NOTIFY or Clipboard.PROVIDE or Clipboard.TEXT,
+                        Msg().i32(Clipboard.MAX_BYTES).toByteArray())
+                }
+            }
+            flags and Clipboard.PROVIDE != 0 ->
+                if (flags and Clipboard.TEXT != 0) Clipboard.unpack(b, 4)?.let { if (it.isNotEmpty()) listener.onClipboard(it) }
+            flags and Clipboard.NOTIFY != 0 ->
+                if (flags and Clipboard.TEXT != 0) post { sendExtended(Clipboard.REQUEST or Clipboard.TEXT) }
+            flags and Clipboard.REQUEST != 0 -> post { offered?.let { sendExtended(Clipboard.PROVIDE or Clipboard.TEXT, Clipboard.pack(it)) } }
+            flags and Clipboard.PEEK != 0 -> post { sendExtended(Clipboard.NOTIFY or if (offered != null) Clipboard.TEXT else 0) }
         }
     }
 
@@ -331,6 +373,27 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
                 if (ready) Msg().u8(5).u8(m[2]).u16(m[0].coerceIn(0, fb.width - 1)).u16(m[1].coerceIn(0, fb.height - 1)).sendTo(out)
             }
         }
+    }
+
+    private fun sendExtended(flags: Int, data: ByteArray = ByteArray(0)) =
+        Msg(data.size + 12).u8(6).u8(0).u16(0).i32(-(data.size + 4)).i32(flags).raw(data).sendTo(out)
+
+    /** Legger tekst på maskinens utklippstavle. Tastetrykk som sendes etterpå, kommer fram etterpå. */
+    fun sendClipboard(text: String) = post {
+        if (!ready) return@post
+        val known = serverClipboard and Clipboard.TEXT != 0
+        // LibVNCServer (x11vnc) melder støtte for UTF-8 uten «notify», men kaster ofte teksten. Derfor går
+        // den klassiske meldingen først; en server som virkelig støtter UTF-8, erstatter den med neste melding.
+        val trusted = known && serverClipboard and Clipboard.NOTIFY != 0
+        if (!trusted) {
+            val b = Clipboard.encodeClassic(text)
+            Msg(b.size + 8).u8(6).u8(0).u16(0).i32(b.size).raw(b).sendTo(out)
+            if (!known || text.all { it.code <= 0xFF }) return@post
+        }
+        offered = text
+        // Små tekster kan sendes direkte. Ellers sier vi fra, og serveren henter når noen limer inn
+        if (!trusted || text.toByteArray().size * 2L < serverUnsolicited) sendExtended(Clipboard.PROVIDE or Clipboard.TEXT, Clipboard.pack(text))
+        else sendExtended(Clipboard.NOTIFY or Clipboard.TEXT)
     }
 
     fun key(keysym: Int, down: Boolean) = post {

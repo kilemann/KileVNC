@@ -208,8 +208,10 @@ fun InfoScreen(vm: AppViewModel) {
             Text("Trykk: venstreklikk der du trykker\nHold inne, eller trykk med to fingre: høyreklikk\nDra: dra med venstre knapp nede\nTo fingre: rull, eller flytt utsnittet når du har zoomet\nKlyp: zoom")
             Text("Styreplate", style = head)
             Text("Dra: flytt pekeren\nTrykk: klikk der pekeren står\nTrykk, og dra med en gang: dra med venstre knapp nede\nTo fingre: rull")
+            Text("Utklippstavle", style = head)
+            Text("Tekst du kopierer på maskinen, havner på telefonen mens du styrer den. Slå det av under «Utklipp» i verktøylinjen.\nTelefonens utklippstavle sendes bare når du velger «Lim inn» eller «Send». På Linux kan det å merke tekst telle som kopiering.")
             Text("Sikkerhet", style = head)
-            Text("Hengelås i verktøylinjen betyr at hele økten er kryptert (RSA-AES). Uten hengelås går bildet og det du skriver ukryptert, så bruk VPN utenfor hjemmenettet.")
+            Text("Hengelås i verktøylinjen betyr at hele økten er kryptert (RSA-AES). Uten hengelås går bildet, utklippstavlen og det du skriver ukryptert, så bruk VPN utenfor hjemmenettet.")
             Text("Endringslogg", style = head)
             Text(changelog.substringAfter("\n## ", "").let { "## $it" }, style = MaterialTheme.typography.bodySmall)
         }

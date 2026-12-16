@@ -16,7 +16,7 @@ jobs:
       - name: Start VNC-servere
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools x11-apps x11-xserver-utils xterm xdotool >/dev/null
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools x11-apps x11-xserver-utils xterm xdotool xclip >/dev/null
           bash tools/emulator/servers.sh
       - name: Hent nyeste APK
         env:

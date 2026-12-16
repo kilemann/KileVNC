@@ -1,6 +1,10 @@
 package no.kilemann.kilevnc.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +33,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Keyboard
@@ -43,6 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -114,6 +122,11 @@ private val KEYS = 48.dp
 fun RemoteScreen(vm: AppViewModel, session: Session) {
     HideSystemBars()
     var view by remember { mutableStateOf<RemoteView?>(null) }
+    val context = LocalContext.current
+    DisposableEffect(session) {
+        session.onClipboard = { text -> if (vm.autoCopy) context.clipboard().setPrimaryClip(ClipData.newPlainText("KileVNC", text)) }
+        onDispose { session.onClipboard = null }
+    }
     var showKeys by rememberSaveable { mutableStateOf(false) }
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout)) {
@@ -189,10 +202,47 @@ private fun Actions(
     if (fromGrid) Action(Icons.Filled.GridView, "Oversikt", each, labels) { vm.requestBack() }
     else Action(Icons.Filled.LinkOff, "Koble fra", each, labels, tint = MaterialTheme.colorScheme.error) { vm.requestBack() }
     Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, labels, on = keyboardOpen, onClick = onKeyboard)
+    ClipboardAction(vm, s, each, labels)
     if (vm.trackpad) Action(Icons.Filled.Mouse, "Styreplate", each, labels, onClick = vm::toggleTrackpad)
     else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = vm::toggleTrackpad)
     Action(Icons.Filled.FitScreen, "Tilpass", each, labels, onClick = onFit)
     if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+}
+
+private fun Context.clipboard() = getSystemService(ClipboardManager::class.java)
+
+@Composable
+private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, label: Boolean) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+
+    /** Telefonens utklippstavle leses bare når du velger et av disse punktene. */
+    fun send(then: () -> Unit) {
+        val text = context.clipboard().primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+        val problem = when {
+            text.isEmpty() -> "Det er ingen tekst på utklippstavlen"
+            text.length > 500_000 -> "Teksten er for lang til å sendes"
+            else -> { val all = s.sendClipboard(text); then(); if (all) null else "Serveren støtter kanskje ikke alle tegnene, f.eks. €" }
+        }
+        if (problem != null) Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
+    }
+
+    Box(modifier) {
+        Action(Icons.Filled.ContentPaste, "Utklipp", Modifier.fillMaxWidth(), label) { open = true }
+        DropdownMenu(open, { open = false }) {
+            @Composable
+            fun item(text: String, action: () -> Unit) = DropdownMenuItem({ Text(text) }, { open = false; action() })
+            item("Kopier (Ctrl+C)") { s.shortcut('c'.code, Keysym.CTRL) }
+            item("Lim inn (Ctrl+V)") { send { s.shortcut('v'.code, Keysym.CTRL) } }
+            item("Lim inn i terminal (Ctrl+Shift+V)") { send { s.shortcut('V'.code, Keysym.CTRL, Keysym.SHIFT) } }
+            item("Send uten å lime inn") { send {} }
+            HorizontalDivider()
+            DropdownMenuItem(
+                { Text("Hent kopiert tekst automatisk") }, vm::toggleAutoCopy,
+                trailingIcon = { if (vm.autoCopy) Icon(Icons.Filled.Check, "På") },
+            )
+        }
+    }
 }
 
 /** Knapp i verktøylinjen: med tekst under når det er plass, ellers bare symbol. */

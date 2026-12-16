@@ -31,11 +31,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Navnet på det som kobles fra, mens brukeren blir spurt. */
     var confirmDisconnect by mutableStateOf<String?>(null)
         private set
+    var autoCopy by mutableStateOf(settings.getBoolean("hent-utklipp", true))
+        private set
     private var visible = false
 
     fun session(id: String) = sessions.firstOrNull { it.device.id == id }
     fun toggleSelected(id: String) { selected = if (id in selected) selected - id else selected + id }
     fun toggleTrackpad() { trackpad = !trackpad; settings.edit().putBoolean("styreplate", trackpad).apply() }
+
+    fun toggleAutoCopy() { autoCopy = !autoCopy; settings.edit().putBoolean("hent-utklipp", autoCopy).apply() }
 
     fun go(s: Screen) { screen = s; applyRates() }
 

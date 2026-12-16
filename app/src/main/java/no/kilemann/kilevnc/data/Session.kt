@@ -52,6 +52,11 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     /** Får midten av det lille området som endret seg rett etter et tastetrykk, altså der teksten havner. */
     @Volatile var onTyped: ((x: Int, y: Int) -> Unit)? = null
     @Volatile private var lastKey = 0L
+    /** Får tekst som kopieres på maskinen mens denne økten styres. Kalles på UI-tråden. */
+    var onClipboard: ((String) -> Unit)? = null
+    /** Serveren kan sende gammel tekst rett etter tilkobling. Den skal ikke overskrive det du har kopiert på telefonen. */
+    private var touched = false
+    private var lastSent: String? = null
 
     private val main = Handler(Looper.getMainLooper())
     private var client: RfbClient? = null
@@ -59,6 +64,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     private var closed = false
     private var paused = false
     private var minInterval = 0L
+    private val controlled get() = !paused && minInterval == 0L
     private val retry = Runnable { connect() }
 
     fun connect() {
@@ -67,6 +73,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         client?.close()
         phase = Phase.CONNECTING
         message = "Kobler til …"
+        touched = false
         val d = device
         val listener = Listener()
         val c = RfbClient(
@@ -123,6 +130,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         val b = bitmap ?: return
         pointerX = x.coerceIn(0, b.width - 1)
         pointerY = y.coerceIn(0, b.height - 1)
+        if (buttons != 0) touched = true
         client?.pointer(pointerX, pointerY, buttons)
         changed()
     }
@@ -133,7 +141,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         pointer(pointerX, pointerY, 0)
     }
 
-    fun key(keysym: Int, down: Boolean) { lastKey = SystemClock.uptimeMillis(); client?.key(keysym, down) }
+    fun key(keysym: Int, down: Boolean) { lastKey = SystemClock.uptimeMillis(); touched = true; client?.key(keysym, down) }
 
     /** Trykker en tast sammen med eventuelle låste Ctrl/Alt/Shift, og slipper dem etterpå. */
     fun type(keysym: Int) {
@@ -143,6 +151,22 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         key(keysym, false)
         mods.forEach { key(it, false) }
         if (mods.isNotEmpty()) modifiers = emptySet()
+    }
+
+    /** Legger teksten på maskinens utklippstavle. Returnerer false hvis enkelte tegn kan gå tapt. */
+    fun sendClipboard(text: String): Boolean {
+        val c = client ?: return true
+        lastSent = text
+        c.sendClipboard(text)
+        return c.clipboardUtf8 || text.all { it.code <= 0xFF }
+    }
+
+    /** F.eks. Ctrl+V: holder [mods] nede mens [keysym] trykkes. */
+    fun shortcut(keysym: Int, vararg mods: Int) {
+        mods.forEach { key(it, true) }
+        key(keysym, true)
+        key(keysym, false)
+        mods.reversed().forEach { key(it, false) }
     }
 
     fun typeText(text: CharSequence) {
@@ -191,6 +215,11 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
 
         override fun onCursor(cursor: CursorImage?) { this@Session.cursor = cursor; changed() }
         override fun onPointerPos(x: Int, y: Int) { pointerX = x; pointerY = y; changed() }
+
+        override fun onClipboard(text: String) = ui {
+            // x11vnc kan sende tilbake det vi nettopp la inn
+            if (controlled && touched && text != lastSent) { lastSent = null; this@Session.onClipboard?.invoke(text) }
+        }
 
         override fun onClosed(error: RfbException?) = ui {
             val e = error ?: return@ui

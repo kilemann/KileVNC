@@ -45,6 +45,20 @@ class CoreTest {
         assertEquals(0xFFC9, Keysym.f(12))
     }
 
+    @Test fun utklippstavleTålerAlleTegnOgLinjeskift() {
+        val s = "æøå € 😀\nlinje 2"
+        assertEquals(s, Clipboard.unpack(Clipboard.pack(s), 0))
+        assertEquals("æøå", Clipboard.decodeClassic("æøå".toByteArray(Charsets.ISO_8859_1)))
+        assertEquals("æøå €", Clipboard.decodeClassic("æøå €".toByteArray()))
+        assertEquals("a\nb ?", String(Clipboard.encodeClassic("a\r\nb €"), Charsets.ISO_8859_1))
+    }
+
+    @Test fun ødelagtUtklippAvvisesUtenKrasj() {
+        assertEquals(null, Clipboard.unpack(byteArrayOf(1, 2, 3, 4), 0))
+        assertEquals(null, Clipboard.unpack(Clipboard.pack("hei").copyOf(6), 0))
+        assertEquals(null, Clipboard.unpack(Clipboard.pack("x".repeat(Clipboard.MAX_BYTES + 1)), 0))
+    }
+
     @Test fun overlappendeKopiNedoverØdeleggerIkkeKilden() {
         val fb = Framebuffer(1, 4)
         for (i in 0..3) fb.pixels[i] = i

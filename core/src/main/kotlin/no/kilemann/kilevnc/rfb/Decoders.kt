@@ -12,10 +12,11 @@ object Encoding {
     const val POINTER_POS = -232
     const val CURSOR = -239
     const val EXT_DESKTOP_SIZE = -308
+    const val EXT_CLIPBOARD = 0xC0A1E5CE.toInt()
 
     /** Foretrukket rekkefølge, best først. */
     val PICTURE = listOf(ZRLE, HEXTILE, COPY_RECT, RAW)
-    val PSEUDO = listOf(CURSOR, POINTER_POS, EXT_DESKTOP_SIZE, DESKTOP_SIZE)
+    val PSEUDO = listOf(CURSOR, POINTER_POS, EXT_DESKTOP_SIZE, DESKTOP_SIZE, EXT_CLIPBOARD)
 }
 
 /** Vi ber alltid om 32 bit little-endian, så hver piksel kommer som B, G, R, (ubrukt). */
