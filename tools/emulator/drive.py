@@ -169,7 +169,7 @@ check("utklippstavle begge veier, og av-bryteren virker", remote() == "Blåbær 
 menu("Skriv inn som tastetrykk"); time.sleep(1); adb("shell", "input", "keyevent", "KEYCODE_ENTER"); time.sleep(1)
 t = open("/tmp/typed.txt").read(); check("skriv inn som tastetrykk", t.endswith("Blåbær på øya 100 €\n"), repr(t))
 menu("Lim inn"); check("lim inn kobler ikke fra", find("Prøv igjen", 1) is None)
-menu("Hent kopiert tekst automatisk"); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1); copy("linje én\nlinje to €")
+menu("Hent kopiert tekst automatisk"); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1); copy("linje én\nlinje to €"); time.sleep(9)  # Androids forhåndsvisning dekker verktøylinjen så lenge
 tap("Koble fra"); time.sleep(1); shot("4b-bekreft")
 check("spør før frakobling", find("Koble fra MiniPC?", 5) is not None)
 tap("Avbryt"); time.sleep(1)
