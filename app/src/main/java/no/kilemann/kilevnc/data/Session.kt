@@ -178,6 +178,14 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         return c.clipboardUtf8 || text.all { it.code <= 0xFF }
     }
 
+    val pasteUnreliable get() = client?.pasteUnreliable == true
+
+    /** Skriver teksten bokstav for bokstav, uten låst Ctrl eller Alt. */
+    fun typeClipboard(text: String) {
+        modifiers = emptySet()
+        typeText(text.replace("\r\n", "\n"))
+    }
+
     /** F.eks. Ctrl+V: holder [mods] nede mens [keysym] trykkes. */
     fun shortcut(keysym: Int, vararg mods: Int) {
         mods.forEach { key(it, true) }

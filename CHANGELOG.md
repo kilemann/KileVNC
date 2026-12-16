@@ -2,6 +2,11 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.6.2] – 2026-12-16
+
+### Rettet
+- «Lim inn» virker nå i LibreOffice og andre programmer som ikke kan hente utklippstavlen fra x11vnc. Mot x11vnc skriver appen teksten inn i stedet for å sende Ctrl+V. Har teksten flere linjer, spør den først
+
 ## [0.6.1] – 2026-12-16
 
 ### Nytt

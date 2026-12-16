@@ -74,6 +74,13 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
     private var offered: String? = null
     @Volatile private var serverName = ""
 
+    /**
+     * Sant for x11vnc: den svarer feil når et program spør hvilke formater som finnes på utklippstavlen. LibreOffice
+     * og andre ser den da som tom, og Ctrl+V gjør ingenting. Tastetrykk virker alltid.
+     */
+    @Volatile var pasteUnreliable = false
+        private set
+
     /** Sant når serveren sikkert tar imot alle tegn. Ellers er bare Latin-1 (inkludert æøå) trygt. */
     @Volatile var clipboardUtf8 = false
         private set
@@ -176,6 +183,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         val name = inp.text(64 * 1024, "maskinnavn")
         serverName = name
         clipboardUtf8 = Clipboard.passesBytesThrough(name)
+        pasteUnreliable = Clipboard.isX11vnc(name)
 
         Msg().u8(0).u8(0).u8(0).u8(0)
             .u8(32).u8(24).u8(0).u8(1)
@@ -228,7 +236,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         when {
             flags and Clipboard.CAPS != 0 -> {
                 val limit = if (flags and Clipboard.TEXT != 0 && n >= 8) java.nio.ByteBuffer.wrap(b, 4, 4).int else 0
-                if (flags and Clipboard.TEXT != 0) clipboardUtf8 = true
+                if (flags and Clipboard.TEXT != 0) { clipboardUtf8 = true; pasteUnreliable = flags and Clipboard.NOTIFY == 0 }
                 post {
                     serverClipboard = flags
                     serverUnsolicited = limit.toLong() and 0xFFFFFFFFL

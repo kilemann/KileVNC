@@ -55,6 +55,8 @@ class CoreTest {
 
     @Test fun gjenkjennerServereSomVilHaUtf8() {
         assertEquals(true, Clipboard.passesBytesThrough("minipc:0"))
+        assertEquals(true, Clipboard.passesBytesThrough("WayVNC"))
+        assertEquals(false, Clipboard.isX11vnc("WayVNC"))
         assertEquals(false, Clipboard.passesBytesThrough("KONTOR-PC"))
         assertEquals(false, Clipboard.passesBytesThrough("pc ( 192.168.1.2 ) - service mode"))
     }

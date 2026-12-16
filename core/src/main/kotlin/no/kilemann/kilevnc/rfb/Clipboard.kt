@@ -30,7 +30,9 @@ internal object Clipboard {
     fun encodeUtf8(s: String): ByteArray = s.replace("\r\n", "\n").toByteArray()
 
     /** x11vnc kaller seg «maskin:0». Den og wayvnc sender bytene uendret videre, uansett hva standarden sier. */
-    fun passesBytesThrough(serverName: String) = Regex(".+:\\d+").matches(serverName) || serverName.equals("WayVNC", ignoreCase = true)
+    fun passesBytesThrough(serverName: String) = isX11vnc(serverName) || serverName.equals("WayVNC", ignoreCase = true)
+
+    fun isX11vnc(serverName: String) = Regex(".+:\\d+").matches(serverName)
 
     /** Lengde, tekst med CRLF og avsluttende null, alt pakket med zlib. */
     fun pack(s: String): ByteArray {

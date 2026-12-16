@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -222,6 +223,16 @@ private fun Actions(
     if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
 }
 
+/** Enter midt i teksten kan sende en halvferdig melding, så det skal være et bevisst valg. */
+@Composable
+private fun MultilineDialog(onType: () -> Unit, onPaste: () -> Unit, onCancel: () -> Unit) = AlertDialog(
+    onDismissRequest = onCancel,
+    title = { Text("Teksten har flere linjer") },
+    text = { Text("«Skriv inn» virker i alle programmer, men trykker Enter for hvert linjeskift. I en chat kan det sende meldingen for tidlig.\n\nCtrl+V limer inn alt på én gang, men virker ikke i f.eks. LibreOffice på denne maskinen.") },
+    confirmButton = { TextButton(onType) { Text("Skriv inn") } },
+    dismissButton = { TextButton(onPaste) { Text("Ctrl+V") } },
+)
+
 /** Velger hvordan fingeren styrer pekeren, og hvor fort den går på styreplaten. */
 @Composable
 private fun ModeAction(vm: AppViewModel, modifier: Modifier, label: Boolean) {
@@ -259,6 +270,7 @@ private fun Context.clipboard() = getSystemService(ClipboardManager::class.java)
 private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, label: Boolean) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    var multiline by remember { mutableStateOf<String?>(null) }
 
     /** Telefonens utklippstavle leses bare når du velger et av disse punktene. */
     fun send(limit: Int = 500_000, transfer: (String) -> Boolean = s::sendClipboard, then: () -> Unit = {}) {
@@ -271,15 +283,32 @@ private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, la
         if (problem != null) Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
     }
 
+    multiline?.let { text ->
+        MultilineDialog(
+            onType = { multiline = null; s.typeClipboard(text) },
+            onPaste = { multiline = null; s.shortcut('v'.code, Keysym.CTRL) },
+            onCancel = { multiline = null },
+        )
+    }
     Box(modifier) {
         Action(Icons.Filled.ContentPaste, "Utklipp", Modifier.fillMaxWidth(), label) { open = true }
         DropdownMenu(open, { open = false }) {
             @Composable
             fun item(text: String, action: () -> Unit) = DropdownMenuItem({ Text(text) }, { open = false; action() })
             item("Kopier (Ctrl+C)") { s.shortcut('c'.code, Keysym.CTRL) }
-            item("Lim inn (Ctrl+V)") { send { s.shortcut('v'.code, Keysym.CTRL) } }
+            item("Lim inn") {
+                send(transfer = { text ->
+                    val all = s.sendClipboard(text)
+                    when {
+                        !s.pasteUnreliable || text.length > 2_000 -> s.shortcut('v'.code, Keysym.CTRL)
+                        '\n' in text || '\t' in text -> multiline = text
+                        else -> s.typeClipboard(text)
+                    }
+                    all
+                })
+            }
             item("Lim inn i terminal (Ctrl+Shift+V)") { send { s.shortcut('V'.code, Keysym.CTRL, Keysym.SHIFT) } }
-            item("Skriv inn som tastetrykk") { send(limit = 2_000, transfer = { s.typeText(it); true }) }
+            item("Skriv inn som tastetrykk") { send(limit = 2_000, transfer = { s.typeClipboard(it); true }) }
             item("Send uten å lime inn") { send() }
             HorizontalDivider()
             DropdownMenuItem(
