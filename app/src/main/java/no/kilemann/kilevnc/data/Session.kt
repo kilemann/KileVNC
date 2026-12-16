@@ -39,9 +39,6 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     var modifiers by mutableStateOf(emptySet<Int>())
         private set
 
-    /** Neste trykk på skjermen blir høyreklikk. */
-    var rightNext by mutableStateOf(false)
-
     // Leses av tegneflatene
     @Volatile var bitmap: Bitmap? = null
         private set
@@ -77,6 +74,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         phase = Phase.CONNECTING
         message = "Kobler til …"
         touched = false
+        sentButtons = 0
         val d = device
         val listener = Listener()
         val c = RfbClient(
@@ -133,9 +131,25 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
         val b = bitmap ?: return
         pointerX = x.coerceIn(0, b.width - 1)
         pointerY = y.coerceIn(0, b.height - 1)
-        if (buttons != 0) touched = true
-        client?.pointer(pointerX, pointerY, buttons)
+        val all = buttons or heldButtons
+        if (all != 0) touched = true
+        // Låst Ctrl eller Shift holdes nede gjennom klikket, så man kan merke flere ting. De forblir låst
+        if (all != 0 && sentButtons == 0) { clickModifiers = modifiers; clickModifiers.forEach { client?.key(it, true) } }
+        client?.pointer(pointerX, pointerY, all)
+        if (all == 0 && sentButtons != 0) clickModifiers.forEach { client?.key(it, false) }
+        sentButtons = all
         changed()
+    }
+
+    private var sentButtons = 0
+    private var clickModifiers = emptySet<Int>()
+    /** Knapper som holdes nede på musepanelet. De gjelder også mens en annen finger flytter pekeren. */
+    var heldButtons = 0
+        private set
+
+    fun holdButton(button: Int, down: Boolean) {
+        heldButtons = if (down) heldButtons or button else heldButtons and button.inv()
+        pointer(pointerX, pointerY, 0)
     }
 
     fun click(button: Int = Button.LEFT) {

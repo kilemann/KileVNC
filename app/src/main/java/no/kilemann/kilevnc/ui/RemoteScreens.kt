@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,9 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -141,8 +140,13 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(
-                    { RemoteView(it, session, interactive = true).also { v -> view = v } }, Modifier.fillMaxSize(),
-                    update = { it.fullHeight = full; it.trackpad = vm.trackpad; it.invalidate() },
+                    { RemoteFrame(it, session, vm::movePad).also { f -> f.padX = vm.padX; f.padY = vm.padY; view = f.remote } }, Modifier.fillMaxSize(),
+                    update = {
+                        it.padVisible = vm.mousePad
+                        it.remote.fullHeight = full
+                        it.remote.trackpad = vm.trackpad
+                        it.remote.invalidate()
+                    },
                 )
                 StatusOverlay(session, compact = false)
             }
@@ -198,14 +202,6 @@ private fun StatusOverlay(s: Session, compact: Boolean) {
     }
 }
 
-/** Mus der høyre knapp er fylt. */
-private val RightClickIcon: ImageVector by lazy {
-    ImageVector.Builder("Høyreklikk", 24.dp, 24.dp, 24f, 24f)
-        .addPath(addPathNodes("M12,3a6,6 0,0 0,-6 6v6a6,6 0,0 0,12 0v-6a6,6 0,0 0,-6 -6zM6,10h12M12,3v7"), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f)
-        .addPath(addPathNodes("M12,3a6,6 0,0 1,6 6v1h-6z"), fill = SolidColor(Color.Black))
-        .build()
-}
-
 @Composable
 private fun Actions(
     vm: AppViewModel, s: Session, keyboardOpen: Boolean, onKeyboard: () -> Unit, onFit: () -> Unit, each: Modifier, labels: Boolean,
@@ -215,13 +211,9 @@ private fun Actions(
     else Action(Icons.Filled.LinkOff, "Koble fra", each, labels, tint = MaterialTheme.colorScheme.error) { vm.requestBack() }
     Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, labels, on = keyboardOpen, onClick = onKeyboard)
     ClipboardAction(vm, s, each, labels)
-    // På styreplate står pekeren allerede riktig, så klikket sendes med en gang. Ved berøring må du først vise hvor
-    Action(RightClickIcon, "Høyreklikk", each, labels, on = s.rightNext) {
-        if (vm.trackpad) s.click(no.kilemann.kilevnc.rfb.Button.RIGHT) else s.rightNext = !s.rightNext
-    }
-    val switchMode = { s.rightNext = false; vm.toggleTrackpad() }
-    if (vm.trackpad) Action(Icons.Filled.Mouse, "Styreplate", each, labels, onClick = switchMode)
-    else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = switchMode)
+    Action(Icons.Filled.Mouse, "Mus", each, labels, on = vm.mousePad, onClick = vm::toggleMousePad)
+    if (vm.trackpad) Action(Icons.Filled.SwipeRight, "Styreplate", each, labels, onClick = vm::toggleTrackpad)
+    else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = vm::toggleTrackpad)
     Action(Icons.Filled.FitScreen, "Tilpass", each, labels, onClick = onFit)
     if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
 }

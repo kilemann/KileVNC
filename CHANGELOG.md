@@ -2,6 +2,15 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.5.0] – 2026-12-16
+
+### Nytt
+- Flytende musepanel («Mus» i verktøylinjen) med venstre knapp, rullehjul og høyre knapp. Hold venstre knapp med én finger og dra på skjermen med en annen for å merke flere ting
+- Låst Ctrl, Shift eller Alt gjelder også for museklikk, så du kan merke flere enkeltting
+
+### Endret
+- Musepanelet erstatter høyreklikk-knappen fra 0.4.0
+
 ## [0.4.0] – 2026-12-16
 
 ### Nytt

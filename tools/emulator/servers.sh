@@ -8,5 +8,5 @@ sleep 3
 DISPLAY=:71 xsetroot -solid '#2d5f8a'; DISPLAY=:72 xsetroot -solid '#7a4a2d'
 DISPLAY=:72 nohup xlogo -geometry 300x300+300+200 >/dev/null 2>&1 &
 DISPLAY=:71 LC_ALL=C.UTF-8 nohup xterm -u8 -fa Mono -fs 16 -geometry 80x22+60+40 -e 'cat > /tmp/typed.txt' >/dev/null 2>&1 &
-DISPLAY=:71 nohup xev -geometry 140x100+1120+600 -event button >/tmp/xev.txt 2>&1 &
+DISPLAY=:71 nohup stdbuf -oL xev -geometry 140x100+1120+600 -event mouse -event keyboard >/tmp/xev.txt 2>&1 &
 sleep 2

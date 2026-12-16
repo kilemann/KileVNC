@@ -37,6 +37,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun session(id: String) = sessions.firstOrNull { it.device.id == id }
     fun toggleSelected(id: String) { selected = if (id in selected) selected - id else selected + id }
+    var mousePad by mutableStateOf(settings.getBoolean("musepanel", false))
+        private set
+    /** Plasseringen til musepanelet som andel av ledig plass. */
+    var padX = settings.getFloat("musepanel-x", 1f)
+        private set
+    var padY = settings.getFloat("musepanel-y", 1f)
+        private set
+
+    /** Panelet klikker der pekeren står, så skjermen brukes som styreplate mens det er framme. */
+    fun toggleMousePad() {
+        val e = settings.edit()
+        if (!mousePad) { e.putBoolean("styreplate-uten-panel", trackpad); trackpad = true }
+        else trackpad = settings.getBoolean("styreplate-uten-panel", trackpad)
+        mousePad = !mousePad
+        e.putBoolean("musepanel", mousePad).putBoolean("styreplate", trackpad).apply()
+    }
+
+    fun movePad(x: Float, y: Float) { padX = x; padY = y; settings.edit().putFloat("musepanel-x", x).putFloat("musepanel-y", y).apply() }
+
     fun toggleTrackpad() { trackpad = !trackpad; settings.edit().putBoolean("styreplate", trackpad).apply() }
 
     fun toggleAutoCopy() { autoCopy = !autoCopy; settings.edit().putBoolean("hent-utklipp", autoCopy).apply() }

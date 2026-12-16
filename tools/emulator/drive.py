@@ -91,11 +91,51 @@ tap("Tastatur"); time.sleep(2)
 adb("shell", "input", "tap", *at(400, 300)); time.sleep(1)
 loc = x("xdotool getmouselocation"); mx, my = map(int, re.findall(r"[xy]:(\d+)", loc))
 check("trykk treffer riktig sted", abs(mx - 400) < 6 and abs(my - 300) < 6, loc.strip())
-def clicks(): return [int(b) for b in re.findall(r"ButtonPress.*?button (\d)", open("/tmp/xev.txt").read(), re.S)]
-def press(): adb("shell", "input", "tap", *at(1190, 650)); time.sleep(1)
-press(); tap("Høyreklikk"); shot("3b-hoyreklikk"); press(); press()
-check("høyreklikk gjelder bare neste trykk", clicks() == [1, 3, 1], str(clicks()))
-tap("Berøring"); tap("Høyreklikk"); check("høyreklikk med styreplate", clicks() == [1, 3, 1, 3], str(clicks())); tap("Styreplate")
+def events():
+    """Rekkefølgen av hendelser i testvinduet på serveren: D=knapp ned, U=knapp opp, K/k=tast ned/opp, M=bevegelse med knapp nede."""
+    out = []
+    for block in open("/tmp/xev.txt").read().split("\n\n"):
+        b = re.search(r"button (\d)", block); st = re.search(r"state 0x([0-9a-f]+)", block); ks = re.search(r"keysym 0x[0-9a-f]+, (\w+)", block)
+        if "ButtonPress" in block: out.append("D" + b[1])
+        elif "ButtonRelease" in block: out.append("U" + b[1])
+        elif "MotionNotify" in block and int(st[1], 16) & 0x100 and out[-1:] != ["M"]: out.append("M")
+        elif "KeyPress" in block and ks: out.append("K:" + ks[1])
+        elif "KeyRelease" in block and ks: out.append("k:" + ks[1])
+    return out
+def since(fn):
+    n = len(events()); fn(); time.sleep(1); return events()[n:]
+def press(*p): adb("shell", "input", "tap", *map(str, p)); time.sleep(0.6)
+
+press(*at(1190, 650))  # Pekeren inn i testvinduet
+tap("Mus"); time.sleep(1); shot("3b-musepanel")
+L, R, W = find("Venstre museknapp"), find("Høyre museknapp"), find("Rullehjul")
+got = since(lambda: press(*R)); check("høyre knapp på panelet", got == ["D3", "U3"], str(got))
+got = since(lambda: (press(W[0], W[1] - 60), press(W[0], W[1] + 60))); check("rullehjul opp og ned", got == ["D4", "U4", "D5", "U5"], str(got))
+got = since(lambda: adb("shell", "input", "swipe", str(W[0]), str(W[1] + 60), str(W[0]), str(W[1] + 60), "1200")); check("rullehjulet gjentar når det holdes", got.count("D5") > 4, str(len(got)))
+
+# To fingre samtidig: hold venstre på panelet og dra på skjermen. Krever rå berøringsdata
+adb("root"); time.sleep(3); adb("wait-for-device")
+info = adb("shell", "getevent", "-lp")
+dev = next(d for d in re.split(r"(?=add device)", info) if "ABS_MT_POSITION_X" in d and re.search(r'name:\s+"[^"]*multi_touch_1"', d))
+node = re.search(r"(/dev/input/event\d+)", dev)[1]
+mx_, my_ = (int(re.search(a + r".*?max (\d+)", dev)[1]) for a in ("ABS_MT_POSITION_X", "ABS_MT_POSITION_Y"))
+def raw(*ev): return ";".join(f"sendevent {node} {t} {c} {v}" for t, c, v in ev) + f";sendevent {node} 0 0 0"
+def pos(px, py): return (3, 53, px * mx_ // w), (3, 54, py * my_ // h)
+sx, sy = w // 2, int(y0 + (y1 - y0) * 0.2)
+def two_fingers():
+    steps = [raw((3, 47, 0), (3, 57, 1), (1, 330, 1), *pos(*L), (3, 58, 50)), "sleep 0.5",
+             raw((3, 47, 1), (3, 57, 2), *pos(sx, sy), (3, 58, 50)), "sleep 0.2"]
+    for i in range(1, 9): steps += [raw((3, 47, 1), *pos(sx - i * 6, sy - i * 2)), "sleep 0.05"]
+    steps += [raw((3, 47, 1), (3, 57, -1)), "sleep 0.4"]
+    adb("shell", ";".join(steps)); shot("3c-holder-venstre")
+    adb("shell", raw((3, 47, 0), (3, 57, -1), (1, 330, 0)))
+before = x("xdotool getmouselocation"); got = since(two_fingers); after = x("xdotool getmouselocation")
+check("holde venstre og dra samtidig", got == ["D1", "M", "U1"] and before != after, f"{got} {before.split()[:2]} -> {after.split()[:2]}")
+tap("Taster"); tap("Ctrl"); got = since(lambda: (press(*L), press(*L)))
+check("Ctrl gjelder for flere klikk", got == ["K:Control_L", "D1", "U1", "k:Control_L"] * 2, str(got)); tap("Ctrl"); tap("Taster")
+H = find("Flytt musepanelet"); adb("shell", "input", "swipe", str(H[0]), str(H[1]), str(H[0] - 300), str(H[1] - 400), "400"); time.sleep(1)
+H2 = find("Flytt musepanelet"); check("panelet kan flyttes", H[0] - H2[0] > 200 and H[1] - H2[1] > 200, f"{H} -> {H2}"); shot("3d-flyttet")
+tap("Mus"); check("panelet lukkes, og berøring er tilbake", find("Berøring", 3) is not None and find("Rullehjul", 1) is None)
 adb("shell", "input", "tap", *at(400, 300)); time.sleep(1)
 check("trykk på skjermen åpner ikke tastaturet", "mInputShown=true" not in adb("shell", "dumpsys", "input_method"))
 adb("shell", "input", "text", "Hei%sfra%sappen"); adb("shell", "input", "keyevent", "KEYCODE_ENTER"); time.sleep(1)
