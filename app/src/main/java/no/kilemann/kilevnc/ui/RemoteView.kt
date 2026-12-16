@@ -29,6 +29,9 @@ import kotlin.math.hypot
 /** Tegner skjermen til en økt. Med [interactive] styrer den også mus og tastatur på maskinen. */
 class RemoteView(context: Context, private val session: Session, private val interactive: Boolean) : View(context) {
     var trackpad = false
+    /** Pekerfart på styreplaten; 1 følger fingeren. */
+    var speed = 1f
+    private var lastMove = 0L
     private val vp = Viewport()
     private val matrix = Matrix()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -166,6 +169,7 @@ class RemoteView(context: Context, private val session: Session, private val int
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 requestFocus()
+                lastMove = e.eventTime
                 downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
                 moved = false; multi = false; multiMoved = false; longFired = false
                 wheel = 0f; restX = 0f; restY = 0f
@@ -211,13 +215,15 @@ class RemoteView(context: Context, private val session: Session, private val int
         }
         if (trackpad) {
             // Brøkdeler spares opp, så langsomme bevegelser blir presise
-            val dx = (e.x - lastX) / vp.scale + restX
-            val dy = (e.y - lastY) / vp.scale + restY
+            val ms = maxOf(1L, e.eventTime - lastMove)
+            val gain = pointerGain(speed, hypot(e.x - lastX, e.y - lastY) / density / ms) / vp.scale
+            val dx = (e.x - lastX) * gain + restX
+            val dy = (e.y - lastY) * gain + restY
             restX = dx - dx.toInt(); restY = dy - dy.toInt()
             session.pointer(session.pointerX + dx.toInt(), session.pointerY + dy.toInt(), held)
             vp.reveal(session.pointerX.toFloat(), session.pointerY.toFloat())
         } else moveTo(e.x, e.y)
-        lastX = e.x; lastY = e.y
+        lastX = e.x; lastY = e.y; lastMove = e.eventTime
     }
 
     private fun focus(e: MotionEvent, skip: Int) {

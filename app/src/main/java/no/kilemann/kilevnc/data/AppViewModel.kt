@@ -37,6 +37,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun session(id: String) = sessions.firstOrNull { it.device.id == id }
     fun toggleSelected(id: String) { selected = if (id in selected) selected - id else selected + id }
+    var pointerSpeed by mutableStateOf(settings.getFloat("pekerfart", 1f))
+        private set
+
+    fun changePointerSpeed(v: Float) { pointerSpeed = v; settings.edit().putFloat("pekerfart", v).apply() }
+
     var mousePad by mutableStateOf(settings.getBoolean("musepanel", false))
         private set
     /** Plasseringen til musepanelet som andel av ledig plass. */

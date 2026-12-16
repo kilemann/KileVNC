@@ -1,6 +1,7 @@
 package no.kilemann.kilevnc
 
 import no.kilemann.kilevnc.ui.Viewport
+import no.kilemann.kilevnc.ui.pointerGain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,6 +9,12 @@ import org.junit.Test
 
 class ViewportTest {
     private fun vp() = Viewport().apply { setView(1000f, 2000f); setImage(2000, 1000) }
+
+    @Test fun pekerenAkselerererBareVedRaskeSveip() {
+        assertEquals(2f, pointerGain(2f, 0.2f), 0.001f)
+        assertEquals(4f, pointerGain(2f, 1.4f), 0.001f)
+        assertEquals(5f, pointerGain(2f, 50f), 0.001f)
+    }
 
     @Test fun tilpassesOgSentreres() {
         val v = vp()

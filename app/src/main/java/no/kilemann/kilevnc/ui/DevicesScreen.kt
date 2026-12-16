@@ -207,7 +207,7 @@ fun InfoScreen(vm: AppViewModel) {
             Text("Berøring", style = head)
             Text("Trykk: venstreklikk der du trykker\nHold inne, eller trykk med to fingre: høyreklikk\nDra: dra med venstre knapp nede\nTo fingre: rull, eller flytt utsnittet når du har zoomet\nKlyp: zoom")
             Text("Styreplate", style = head)
-            Text("Dra: flytt pekeren\nTrykk: klikk der pekeren står\nTrykk, og dra med en gang: dra med venstre knapp nede\nTo fingre: rull")
+            Text("Dra: flytt pekeren. Raske sveip flytter den lenger. Farten stiller du ved å trykke på «Styreplate» i verktøylinjen\nTrykk: klikk der pekeren står\nTrykk, og dra med en gang: dra med venstre knapp nede\nTo fingre: rull")
             Text("Musepanel", style = head)
             Text("«Mus» viser et flytende panel med venstre knapp, rullehjul og høyre knapp. Flytt pekeren med én finger på skjermen.\nHold «Venstre» og dra på skjermen med en annen finger for å merke eller flytte.\nHjulet: trykk på en pil, hold den inne, eller dra opp og ned.\nLås Ctrl eller Shift under «Taster» for å merke flere enkeltting. Trykk på tasten igjen når du er ferdig.\nDra i feltet nederst for å flytte panelet.")
             Text("Utklippstavle", style = head)

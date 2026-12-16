@@ -55,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -75,6 +76,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +86,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.util.Locale
 import no.kilemann.kilevnc.data.AppViewModel
 import no.kilemann.kilevnc.data.Phase
 import no.kilemann.kilevnc.data.Screen
@@ -145,6 +149,7 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
                         it.padVisible = vm.mousePad
                         it.remote.fullHeight = full
                         it.remote.trackpad = vm.trackpad
+                        it.remote.speed = vm.pointerSpeed
                         it.remote.invalidate()
                     },
                 )
@@ -212,10 +217,40 @@ private fun Actions(
     Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, labels, on = keyboardOpen, onClick = onKeyboard)
     ClipboardAction(vm, s, each, labels)
     Action(Icons.Filled.Mouse, "Mus", each, labels, on = vm.mousePad, onClick = vm::toggleMousePad)
-    if (vm.trackpad) Action(Icons.Filled.SwipeRight, "Styreplate", each, labels, onClick = vm::toggleTrackpad)
-    else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = vm::toggleTrackpad)
+    ModeAction(vm, each, labels)
     Action(Icons.Filled.FitScreen, "Tilpass", each, labels, onClick = onFit)
     if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+}
+
+/** Velger hvordan fingeren styrer pekeren, og hvor fort den går på styreplaten. */
+@Composable
+private fun ModeAction(vm: AppViewModel, modifier: Modifier, label: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Action(
+            if (vm.trackpad) Icons.Filled.SwipeRight else Icons.Filled.TouchApp, if (vm.trackpad) "Styreplate" else "Berøring",
+            Modifier.fillMaxWidth(), label,
+        ) { open = true }
+        DropdownMenu(open, { open = false }) {
+            @Composable
+            fun mode(text: String, trackpad: Boolean) = DropdownMenuItem(
+                { Text(text) }, { if (vm.trackpad != trackpad) vm.toggleTrackpad() },
+                trailingIcon = { if (vm.trackpad == trackpad) Icon(Icons.Filled.Check, "Valgt") },
+            )
+            mode("Berøring: klikk der du trykker", false)
+            mode("Styreplate: dra for å flytte pekeren", true)
+            if (vm.trackpad) {
+                HorizontalDivider()
+                Column(Modifier.width(280.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Pekerfart: " + "%.2f".format(Locale.forLanguageTag("nb"), vm.pointerSpeed).trimEnd('0').trimEnd(',') + " ×")
+                    Slider(
+                        vm.pointerSpeed, vm::changePointerSpeed, Modifier.semantics { contentDescription = "Pekerfart" },
+                        valueRange = 0.5f..4f, steps = 13, // Hakk på 0,25
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun Context.clipboard() = getSystemService(ClipboardManager::class.java)

@@ -2,6 +2,15 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.6.0] – 2026-12-16
+
+### Nytt
+- Glidebryter for pekerfart, fra 0,5 til 4 ganger. Trykk på «Styreplate» i verktøylinjen
+- Raske sveip flytter pekeren lenger, mens rolige bevegelser er like presise som før
+
+### Endret
+- «Berøring»/«Styreplate» åpner en liten meny i stedet for å bytte med en gang
+
 ## [0.5.1] – 2026-12-16
 
 ### Rettet

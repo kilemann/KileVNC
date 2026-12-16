@@ -69,3 +69,9 @@ class Viewport {
 
     private companion object { const val MAX = 6f }
 }
+
+/**
+ * Hvor mye en fingerbevegelse på styreplaten forstørres. [speed] er brukerens valg. Rolige bevegelser følger
+ * det nøyaktig, mens raske sveip går opptil 2,5 ganger lenger. [dpPerMs] er farten til fingeren.
+ */
+fun pointerGain(speed: Float, dpPerMs: Float) = speed * (1f + (dpPerMs - 0.4f).coerceIn(0f, 1.5f))
