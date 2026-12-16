@@ -54,13 +54,21 @@ class RemoteView(context: Context, private val session: Session, private val int
         removeCallbacks(longPress)
         releaseButtons()
         releaseKeys()
-        if (interactive) inputMethods().hideSoftInputFromWindow(windowToken, 0)
+        if (interactive) hideKeyboard()
         super.onDetachedFromWindow()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = vp.setView(w.toFloat(), h.toFloat())
+    /** Høyden flaten har når tastaturet er lukket. */
+    var fullHeight = 0
+        set(v) { if (field != v) { field = v; vp.setFullHeight(v.toFloat()); invalidate() } }
 
-    fun fitScreen() { vp.reset(); invalidate() }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        vp.setView(w.toFloat(), h.toFloat())
+        // Tastaturet dekker en del av bildet. Stedet du sist klikket er der du skriver, så det holdes synlig
+        if (h < fullHeight) vp.reveal(session.pointerX.toFloat(), session.pointerY.toFloat())
+    }
+
+    fun fitScreen() { vp.showAll(); invalidate() }
 
     // ---- Tegning ----
 
@@ -326,6 +334,8 @@ class RemoteView(context: Context, private val session: Session, private val int
         requestFocus()
         inputMethods().showSoftInput(this, 0)
     }
+
+    fun hideKeyboard() { inputMethods().hideSoftInputFromWindow(windowToken, 0) }
 
     private fun inputMethods() = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 

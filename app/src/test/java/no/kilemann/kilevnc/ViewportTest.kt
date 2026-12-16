@@ -32,6 +32,20 @@ class ViewportTest {
         assertEquals(999, v.imageY(1990f))
     }
 
+    @Test fun tastaturKrymperIkkeSkjermenILiggendeFormat() {
+        val v = Viewport().apply { setFullHeight(1000f); setView(2000f, 1000f); setImage(2000, 1000) }
+        v.setView(2000f, 350f)
+        assertEquals(1f, v.scale, 0.001f)
+        assertTrue(v.zoomed) // Bildet kan flyttes med to fingre
+        v.reveal(500f, 900f)
+        assertTrue(v.top + 900f in 0f..350f)
+        v.showAll()
+        assertEquals(0.35f, v.scale, 0.001f)
+        v.setView(2000f, 1000f)
+        assertEquals(1f, v.scale, 0.001f)
+        assertEquals(0f, v.top, 0.001f)
+    }
+
     @Test fun tastaturBeholderZoomMenTilpasserEllers() {
         val v = vp()
         v.setView(1000f, 1200f)

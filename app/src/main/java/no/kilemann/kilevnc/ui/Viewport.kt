@@ -10,18 +10,31 @@ class Viewport {
     var left = 0f; private set
     var top = 0f; private set
 
-    private val fit get() = if (imgW == 0 || viewW == 0f || viewH == 0f) 1f else minOf(viewW / imgW, viewH / imgH)
-    val zoomed get() = scale > fit * 1.01f
+    /** Høyden uten tastatur. Tastaturet skal dekke noe av skjermen, ikke krympe den. */
+    private var fullH = 0f
+    /** Sant til brukeren zoomer selv. */
+    private var auto = true
+
+    private fun fitFor(h: Float) = if (imgW == 0 || viewW == 0f || h == 0f) 1f else minOf(viewW / imgW, h / imgH)
+    /** Viser hele bildet i plassen som er ledig akkurat nå. */
+    private val fit get() = fitFor(viewH)
+
+    /** Sant når noe av bildet ligger utenfor kanten, enten på grunn av zoom eller tastatur. */
+    val zoomed get() = imgW * scale > viewW * 1.01f || imgH * scale > viewH * 1.01f
 
     fun setView(w: Float, h: Float) { if (w != viewW || h != viewH) keep { viewW = w; viewH = h } }
+    fun setFullHeight(h: Float) { if (h != fullH) keep { fullH = h } }
     fun setImage(w: Int, h: Int) { if (w != imgW || h != imgH) { imgW = w; imgH = h; reset() } }
 
     /** Beholder zoomen når f.eks. tastaturet åpnes. */
-    private fun keep(change: () -> Unit) { val z = zoomed; change(); if (z) clamp() else reset() }
+    private fun keep(change: () -> Unit) { change(); if (auto) reset() else clamp() }
 
-    fun reset() { scale = fit; clamp() }
+    fun reset() { auto = true; scale = fitFor(maxOf(viewH, fullH)); clamp() }
+    /** «Tilpass»: hele bildet, også når tastaturet er åpent. */
+    fun showAll() { reset(); scale = fit; clamp() }
 
     fun zoom(factor: Float, fx: Float, fy: Float) {
+        auto = false
         val x = (fx - left) / scale
         val y = (fy - top) / scale
         scale = (scale * factor).coerceIn(fit, maxOf(fit, MAX))

@@ -28,6 +28,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var trackpad by mutableStateOf(settings.getBoolean("styreplate", false))
         private set
+    /** Navnet på det som kobles fra, mens brukeren blir spurt. */
+    var confirmDisconnect by mutableStateOf<String?>(null)
+        private set
     private var visible = false
 
     fun session(id: String) = sessions.firstOrNull { it.device.id == id }
@@ -44,6 +47,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         is Screen.Grid -> disconnectAll()
         else -> go(Screen.Devices)
     }
+
+    /** Som [back], men spør først hvis det bryter en tilkobling som virker. */
+    fun requestBack() {
+        val s = screen
+        val leaves = s is Screen.Grid || (s is Screen.Remote && !s.fromGrid)
+        if (leaves && sessions.any { it.phase == Phase.CONNECTED })
+            confirmDisconnect = sessions.singleOrNull()?.device?.name ?: "alle ${sessions.size} skjermene"
+        else back()
+    }
+
+    fun answerDisconnect(yes: Boolean) { confirmDisconnect = null; if (yes) back() }
 
     private fun disconnectAll() { keepOnly(emptySet()); go(Screen.Devices) }
 

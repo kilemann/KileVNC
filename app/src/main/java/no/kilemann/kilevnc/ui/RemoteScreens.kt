@@ -6,24 +6,36 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardHide
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
@@ -38,17 +50,22 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,7 +84,7 @@ fun GridScreen(vm: AppViewModel) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("${vm.sessions.size} skjermer") },
-            navigationIcon = { IconButton({ vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Koble fra og gå tilbake") } },
+            navigationIcon = { IconButton({ vm.requestBack() }) { Icon(Icons.Filled.LinkOff, "Koble fra") } },
         )
     }) { pad ->
         LazyVerticalGrid(
@@ -90,19 +107,47 @@ fun GridScreen(vm: AppViewModel) {
     }
 }
 
+private val BAR = 56.dp
+private val KEYS = 48.dp
+
 @Composable
 fun RemoteScreen(vm: AppViewModel, session: Session) {
     HideSystemBars()
     var view by remember { mutableStateOf<RemoteView?>(null) }
-    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(
-                { RemoteView(it, session, interactive = true).also { v -> view = v } }, Modifier.fillMaxSize(),
-                update = { it.trackpad = vm.trackpad; it.invalidate() },
-            )
-            StatusOverlay(session, compact = false)
+    var showKeys by rememberSaveable { mutableStateOf(false) }
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout)) {
+        // Liggende telefon og nettbrett har plass til alt på én linje, og trenger høyden mest
+        val wide = maxWidth >= 600.dp
+        val bars = if (wide) KEYS else if (showKeys) BAR + KEYS else BAR
+        val full = with(LocalDensity.current) { (maxHeight - bars).roundToPx() }
+        Column(Modifier.fillMaxSize().imePadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView(
+                    { RemoteView(it, session, interactive = true).also { v -> view = v } }, Modifier.fillMaxSize(),
+                    update = { it.fullHeight = full; it.trackpad = vm.trackpad; it.invalidate() },
+                )
+                StatusOverlay(session, compact = false)
+            }
+            val toggleKeyboard = { if (keyboardOpen) view?.hideKeyboard() else view?.showKeyboard(); Unit }
+            if (wide) Row(
+                Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainer),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Actions(vm, session, keyboardOpen, toggleKeyboard, { view?.fitScreen() }, Modifier.width(52.dp), labels = false)
+                VerticalDivider(Modifier.padding(horizontal = 6.dp, vertical = 10.dp))
+                Keys(session, Modifier.weight(1f))
+            } else {
+                if (showKeys || keyboardOpen) Keys(session, Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                Row(
+                    Modifier.fillMaxWidth().height(BAR).background(MaterialTheme.colorScheme.surfaceContainer),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Actions(vm, session, keyboardOpen, toggleKeyboard, { view?.fitScreen() }, Modifier.weight(1f), labels = true)
+                    Action(Icons.Filled.MoreHoriz, "Taster", Modifier.weight(1f), true, on = showKeys) { showKeys = !showKeys }
+                }
+            }
         }
-        Toolbar(vm, session, view)
     }
 }
 
@@ -137,18 +182,38 @@ private fun StatusOverlay(s: Session, compact: Boolean) {
 }
 
 @Composable
-private fun Toolbar(vm: AppViewModel, s: Session, view: RemoteView?) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
+private fun Actions(
+    vm: AppViewModel, s: Session, keyboardOpen: Boolean, onKeyboard: () -> Unit, onFit: () -> Unit, each: Modifier, labels: Boolean,
+) {
+    val fromGrid = (vm.screen as? Screen.Remote)?.fromGrid == true
+    if (fromGrid) Action(Icons.Filled.GridView, "Oversikt", each, labels) { vm.requestBack() }
+    else Action(Icons.Filled.LinkOff, "Koble fra", each, labels, tint = MaterialTheme.colorScheme.error) { vm.requestBack() }
+    Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, labels, on = keyboardOpen, onClick = onKeyboard)
+    if (vm.trackpad) Action(Icons.Filled.Mouse, "Styreplate", each, labels, onClick = vm::toggleTrackpad)
+    else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = vm::toggleTrackpad)
+    Action(Icons.Filled.FitScreen, "Tilpass", each, labels, onClick = onFit)
+    if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+}
+
+/** Knapp i verktøylinjen: med tekst under når det er plass, ellers bare symbol. */
+@Composable
+private fun Action(
+    icon: ImageVector, label: String, modifier: Modifier, showLabel: Boolean, on: Boolean = false,
+    tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit,
+) {
+    val color = if (on) MaterialTheme.colorScheme.primary else tint
+    Column(
+        modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconButton({ vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
-        IconButton({ view?.showKeyboard() }) { Icon(Icons.Filled.Keyboard, "Vis tastatur") }
-        IconButton(vm::toggleTrackpad) {
-            Icon(if (vm.trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp, if (vm.trackpad) "Styreplate. Bytt til berøring" else "Berøring. Bytt til styreplate")
-        }
-        IconButton({ view?.fitScreen() }) { Icon(Icons.Filled.FitScreen, "Tilpass til skjermen") }
-        if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, if (showLabel) null else label, tint = color)
+        if (showLabel) Text(label, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Keys(s: Session, modifier: Modifier) {
+    Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         Key("Esc") { s.type(Keysym.ESCAPE) }
         Key("Tab") { s.type(Keysym.TAB) }
         ModifierKey("Ctrl", Keysym.CTRL, s)

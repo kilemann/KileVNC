@@ -2,6 +2,18 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.2.0] – 2026-12-16
+
+### Endret
+- Ny verktøylinje med tekst under symbolene. Spesialtastene har egen rad som vises med tastaturet eller med «Taster»
+- Liggende telefon og nettbrett: alt på én lav linje, så skjermen får mest mulig plass
+- Tilbakepilen er erstattet av «Koble fra», som spør først. Det gjør også tilbakebevegelsen i Android
+- Fra rutenettet heter knappen «Oversikt» og kobler ikke fra
+- Tastaturknappen både åpner og lukker tastaturet
+
+### Rettet
+- Fjernskjermen krymper ikke lenger når tastaturet åpnes. Størrelsen beholdes, og stedet du sist klikket holdes synlig
+
 ## [0.1.2] – 2026-12-15
 
 ### Rettet
