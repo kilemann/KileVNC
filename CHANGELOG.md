@@ -2,6 +2,11 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.5.1] – 2026-12-16
+
+### Rettet
+- Knappene på musepanelet lyser opp mens de holdes nede
+
 ## [0.5.0] – 2026-12-16
 
 ### Nytt

@@ -131,7 +131,7 @@ def two_fingers():
     adb("shell", raw((3, 47, 0), (3, 57, -1), (1, 330, 0)))
 before = x("xdotool getmouselocation"); got = since(two_fingers); after = x("xdotool getmouselocation")
 check("holde venstre og dra samtidig", got == ["D1", "M", "U1"] and before != after, f"{got} {before.split()[:2]} -> {after.split()[:2]}")
-tap("Taster"); tap("Ctrl"); got = since(lambda: (press(*L), press(*L)))
+tap("Taster"); tap("Ctrl"); L = find("Venstre museknapp"); got = since(lambda: (press(*L), press(*L)))
 check("Ctrl gjelder for flere klikk", got == ["K:Control_L", "D1", "U1", "k:Control_L"] * 2, str(got)); tap("Ctrl"); tap("Taster")
 H = find("Flytt musepanelet"); adb("shell", "input", "swipe", str(H[0]), str(H[1]), str(H[0] - 300), str(H[1] - 400), "400"); time.sleep(1)
 H2 = find("Flytt musepanelet"); check("panelet kan flyttes", H[0] - H2[0] > 200 and H[1] - H2[1] > 200, f"{H} -> {H2}"); shot("3d-flyttet")

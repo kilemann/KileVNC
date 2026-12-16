@@ -98,6 +98,11 @@ private abstract class PadPart(context: Context) : View(context) {
 
     init { isClickable = true }
 
+    override fun setPressed(pressed: Boolean) {
+        super.setPressed(pressed)
+        invalidate() // Egen tegning må oppdateres selv når knappen trykkes og slippes
+    }
+
     /** Hjørner i rekkefølgen oppe til venstre, oppe til høyre, nede til høyre, nede til venstre. */
     protected fun body(canvas: Canvas, tl: Float, tr: Float, br: Float, bl: Float) {
         rect.set(dp, dp, width - dp, height - dp)
