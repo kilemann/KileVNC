@@ -205,9 +205,9 @@ fun InfoScreen(vm: AppViewModel) {
             val head = MaterialTheme.typography.titleMedium
             Text("Versjon ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Berøring", style = head)
-            Text("Trykk: venstreklikk der du trykker\nHold inne, eller trykk med to fingre: høyreklikk\nDra: dra med venstre knapp nede\nTo fingre: rull, eller flytt utsnittet når du har zoomet\nKlyp: zoom")
+            Text("Trykk: venstreklikk der du trykker\nHøyreklikk: trykk på knappen «Høyreklikk» og så der du vil klikke. Du kan også holde inne, eller trykke med to fingre\nDra: dra med venstre knapp nede\nTo fingre: rull, eller flytt utsnittet når du har zoomet\nKlyp: zoom")
             Text("Styreplate", style = head)
-            Text("Dra: flytt pekeren\nTrykk: klikk der pekeren står\nTrykk, og dra med en gang: dra med venstre knapp nede\nTo fingre: rull")
+            Text("Dra: flytt pekeren\nTrykk: klikk der pekeren står\nKnappen «Høyreklikk»: høyreklikk der pekeren står\nTrykk, og dra med en gang: dra med venstre knapp nede\nTo fingre: rull")
             Text("Utklippstavle", style = head)
             Text("Tekst du kopierer på maskinen, havner på telefonen mens du styrer den. Slå det av under «Utklipp» i verktøylinjen.\nTelefonens utklippstavle sendes bare når du velger «Lim inn» eller «Send». På Linux kan det å merke tekst telle som kopiering.")
             Text("Sikkerhet", style = head)

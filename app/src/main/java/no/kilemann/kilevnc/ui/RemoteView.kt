@@ -59,6 +59,7 @@ class RemoteView(context: Context, private val session: Session, private val int
         removeCallbacks(longPress)
         releaseButtons()
         releaseKeys()
+        session.rightNext = false
         if (interactive) hideKeyboard()
         super.onDetachedFromWindow()
     }
@@ -147,6 +148,7 @@ class RemoteView(context: Context, private val session: Session, private val int
 
     private val longPress = Runnable {
         longFired = true
+        session.rightNext = false
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (!trackpad) moveTo(downX, downY)
         session.click(Button.RIGHT)
@@ -190,7 +192,8 @@ class RemoteView(context: Context, private val session: Session, private val int
                     }
                 } else if (!moved && !longFired) {
                     if (!trackpad) moveTo(e.x, e.y)
-                    session.click()
+                    session.click(if (session.rightNext) Button.RIGHT else Button.LEFT)
+                    session.rightNext = false
                     lastTapEnd = e.eventTime
                 }
             }

@@ -2,6 +2,11 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.4.0] – 2026-12-16
+
+### Nytt
+- Egen knapp for høyreklikk. Ved berøring blir neste trykk på skjermen et høyreklikk; på styreplate klikker den der pekeren står
+
 ## [0.3.0] – 2026-12-16
 
 ### Nytt

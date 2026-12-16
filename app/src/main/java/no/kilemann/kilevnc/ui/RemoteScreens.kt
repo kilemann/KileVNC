@@ -69,13 +69,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -194,6 +198,14 @@ private fun StatusOverlay(s: Session, compact: Boolean) {
     }
 }
 
+/** Mus der høyre knapp er fylt. */
+private val RightClickIcon: ImageVector by lazy {
+    ImageVector.Builder("Høyreklikk", 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes("M12,3a6,6 0,0 0,-6 6v6a6,6 0,0 0,12 0v-6a6,6 0,0 0,-6 -6zM6,10h12M12,3v7"), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f)
+        .addPath(addPathNodes("M12,3a6,6 0,0 1,6 6v1h-6z"), fill = SolidColor(Color.Black))
+        .build()
+}
+
 @Composable
 private fun Actions(
     vm: AppViewModel, s: Session, keyboardOpen: Boolean, onKeyboard: () -> Unit, onFit: () -> Unit, each: Modifier, labels: Boolean,
@@ -203,8 +215,13 @@ private fun Actions(
     else Action(Icons.Filled.LinkOff, "Koble fra", each, labels, tint = MaterialTheme.colorScheme.error) { vm.requestBack() }
     Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, labels, on = keyboardOpen, onClick = onKeyboard)
     ClipboardAction(vm, s, each, labels)
-    if (vm.trackpad) Action(Icons.Filled.Mouse, "Styreplate", each, labels, onClick = vm::toggleTrackpad)
-    else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = vm::toggleTrackpad)
+    // På styreplate står pekeren allerede riktig, så klikket sendes med en gang. Ved berøring må du først vise hvor
+    Action(RightClickIcon, "Høyreklikk", each, labels, on = s.rightNext) {
+        if (vm.trackpad) s.click(no.kilemann.kilevnc.rfb.Button.RIGHT) else s.rightNext = !s.rightNext
+    }
+    val switchMode = { s.rightNext = false; vm.toggleTrackpad() }
+    if (vm.trackpad) Action(Icons.Filled.Mouse, "Styreplate", each, labels, onClick = switchMode)
+    else Action(Icons.Filled.TouchApp, "Berøring", each, labels, onClick = switchMode)
     Action(Icons.Filled.FitScreen, "Tilpass", each, labels, onClick = onFit)
     if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
 }
@@ -257,7 +274,7 @@ private fun Action(
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, if (showLabel) null else label, tint = color)
-        if (showLabel) Text(label, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (showLabel) Text(label, color = color, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -39,6 +39,9 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     var modifiers by mutableStateOf(emptySet<Int>())
         private set
 
+    /** Neste trykk på skjermen blir høyreklikk. */
+    var rightNext by mutableStateOf(false)
+
     // Leses av tegneflatene
     @Volatile var bitmap: Bitmap? = null
         private set
