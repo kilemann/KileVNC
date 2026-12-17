@@ -2,6 +2,17 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.7.0] – 2026-12-17
+
+### Endret
+- Ny verktøylinje med det som brukes mest først: «Mus», «Tastatur» og «Lim inn» er større og har tekst også på nettbrett
+- «Lim inn» limer inn med ett trykk. Hold knappen inne for resten av utklippsvalgene
+- «Mer» samler berøring/styreplate, pekerfart og «Koble fra». På telefon også «Tilpass» og «Vis taster»
+
+### Nytt
+- Ctrl og Shift på musepanelet. Trykk for å låse, eller hold inne mens du klikker
+- Musepanelet blir lavere når tastaturet tar mesteparten av skjermen
+
 ## [0.6.2] – 2026-12-16
 
 ### Rettet

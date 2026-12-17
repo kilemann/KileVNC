@@ -5,8 +5,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,10 +40,11 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.TouchApp
@@ -79,6 +82,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -148,6 +152,7 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
                     { RemoteFrame(it, session, vm::movePad).also { f -> f.padX = vm.padX; f.padY = vm.padY; view = f.remote } }, Modifier.fillMaxSize(),
                     update = {
                         it.padVisible = vm.mousePad
+                        it.showModifiers(session.modifiers)
                         it.remote.fullHeight = full
                         it.remote.trackpad = vm.trackpad
                         it.remote.speed = vm.pointerSpeed
@@ -157,21 +162,34 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
                 StatusOverlay(session, compact = false)
             }
             val toggleKeyboard = { if (keyboardOpen) view?.hideKeyboard() else view?.showKeyboard(); Unit }
+            val main = @Composable { each: Modifier, beside: Boolean ->
+                Action(Icons.Filled.Mouse, "Mus", each, on = vm.mousePad, beside = beside, onClick = vm::toggleMousePad)
+                Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, on = keyboardOpen, beside = beside, onClick = toggleKeyboard)
+                PasteAction(vm, session, each, beside)
+            }
             if (wide) Row(
                 Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainer),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Actions(vm, session, keyboardOpen, toggleKeyboard, { view?.fitScreen() }, Modifier.width(52.dp), labels = false)
-                VerticalDivider(Modifier.padding(horizontal = 6.dp, vertical = 10.dp))
+                main(Modifier.width(108.dp), true)
+                VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
                 Keys(session, Modifier.weight(1f))
+                VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+                LockIcon(session)
+                Action(Icons.Filled.FitScreen, "Tilpass", Modifier.width(52.dp), showLabel = false) { view?.fitScreen() }
+                MoreAction(vm, Modifier.width(52.dp), showLabel = false)
             } else {
                 if (showKeys || keyboardOpen) Keys(session, Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainerHigh))
                 Row(
                     Modifier.fillMaxWidth().height(BAR).background(MaterialTheme.colorScheme.surfaceContainer),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Actions(vm, session, keyboardOpen, toggleKeyboard, { view?.fitScreen() }, Modifier.weight(1f), labels = true)
-                    Action(Icons.Filled.MoreHoriz, "Taster", Modifier.weight(1f), true, on = showKeys) { showKeys = !showKeys }
+                    main(Modifier.weight(1f), false)
+                    LockIcon(session)
+                    MoreAction(vm, Modifier.weight(1f), showLabel = true) { item ->
+                        item("Tilpass til skjermen", Icons.Filled.FitScreen) { view?.fitScreen() }
+                        item(if (showKeys) "Skjul taster" else "Vis taster", Icons.Filled.KeyboardCommandKey) { showKeys = !showKeys }
+                    }
                 }
             }
         }
@@ -209,19 +227,11 @@ private fun StatusOverlay(s: Session, compact: Boolean) {
 }
 
 @Composable
-private fun Actions(
-    vm: AppViewModel, s: Session, keyboardOpen: Boolean, onKeyboard: () -> Unit, onFit: () -> Unit, each: Modifier, labels: Boolean,
-) {
-    val fromGrid = (vm.screen as? Screen.Remote)?.fromGrid == true
-    if (fromGrid) Action(Icons.Filled.GridView, "Oversikt", each, labels) { vm.requestBack() }
-    else Action(Icons.Filled.LinkOff, "Koble fra", each, labels, tint = MaterialTheme.colorScheme.error) { vm.requestBack() }
-    Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, labels, on = keyboardOpen, onClick = onKeyboard)
-    ClipboardAction(vm, s, each, labels)
-    Action(Icons.Filled.Mouse, "Mus", each, labels, on = vm.mousePad, onClick = vm::toggleMousePad)
-    ModeAction(vm, each, labels)
-    Action(Icons.Filled.FitScreen, "Tilpass", each, labels, onClick = onFit)
+private fun LockIcon(s: Session) {
     if (s.encrypted) Icon(Icons.Filled.Lock, "Kryptert økt", Modifier.padding(horizontal = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
 }
+
+private typealias MenuItem = @Composable (text: String, icon: ImageVector, onClick: () -> Unit) -> Unit
 
 /** Enter midt i teksten kan sende en halvferdig melding, så det skal være et bevisst valg. */
 @Composable
@@ -233,41 +243,46 @@ private fun MultilineDialog(onType: () -> Unit, onPaste: () -> Unit, onCancel: (
     dismissButton = { TextButton(onPaste) { Text("Ctrl+V") } },
 )
 
-/** Velger hvordan fingeren styrer pekeren, og hvor fort den går på styreplaten. */
+/** Det som brukes sjelden: styring, pekerfart og frakobling. [extra] er knapper det ikke er plass til i linjen. */
 @Composable
-private fun ModeAction(vm: AppViewModel, modifier: Modifier, label: Boolean) {
+private fun MoreAction(vm: AppViewModel, modifier: Modifier, showLabel: Boolean, extra: @Composable (MenuItem) -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
+    val item: MenuItem = { text, icon, onClick ->
+        DropdownMenuItem({ Text(text) }, { open = false; onClick() }, leadingIcon = { Icon(icon, null) })
+    }
     Box(modifier) {
-        Action(
-            if (vm.trackpad) Icons.Filled.SwipeRight else Icons.Filled.TouchApp, if (vm.trackpad) "Styreplate" else "Berøring",
-            Modifier.fillMaxWidth(), label,
-        ) { open = true }
+        Action(Icons.Filled.MoreVert, "Mer", Modifier.fillMaxWidth(), showLabel) { open = true }
         DropdownMenu(open, { open = false }) {
             @Composable
-            fun mode(text: String, trackpad: Boolean) = DropdownMenuItem(
-                { Text(text) }, { if (vm.trackpad != trackpad) vm.toggleTrackpad() },
+            fun mode(text: String, icon: ImageVector, trackpad: Boolean) = DropdownMenuItem(
+                { Text(text) }, { if (vm.trackpad != trackpad) vm.toggleTrackpad() }, leadingIcon = { Icon(icon, null) },
                 trailingIcon = { if (vm.trackpad == trackpad) Icon(Icons.Filled.Check, "Valgt") },
             )
-            mode("Berøring: klikk der du trykker", false)
-            mode("Styreplate: dra for å flytte pekeren", true)
-            if (vm.trackpad) {
-                HorizontalDivider()
-                Column(Modifier.width(280.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text("Pekerfart: " + "%.2f".format(Locale.forLanguageTag("nb"), vm.pointerSpeed).trimEnd('0').trimEnd(',') + " ×")
-                    Slider(
-                        vm.pointerSpeed, vm::changePointerSpeed, Modifier.semantics { contentDescription = "Pekerfart" },
-                        valueRange = 0.5f..4f, steps = 13, // Hakk på 0,25
-                    )
-                }
+            mode("Berøring: klikk der du trykker", Icons.Filled.TouchApp, false)
+            mode("Styreplate: dra for å flytte pekeren", Icons.Filled.SwipeRight, true)
+            if (vm.trackpad) Column(Modifier.width(300.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Pekerfart: " + "%.2f".format(Locale.forLanguageTag("nb"), vm.pointerSpeed).trimEnd('0').trimEnd(',') + " ×")
+                Slider(
+                    vm.pointerSpeed, vm::changePointerSpeed, Modifier.semantics { contentDescription = "Pekerfart" },
+                    valueRange = 0.5f..4f, steps = 13, // Hakk på 0,25
+                )
             }
+            HorizontalDivider()
+            extra(item)
+            if ((vm.screen as? Screen.Remote)?.fromGrid == true) item("Oversikt", Icons.Filled.GridView) { vm.requestBack() }
+            else DropdownMenuItem(
+                { Text("Koble fra", color = MaterialTheme.colorScheme.error) }, { open = false; vm.requestBack() },
+                leadingIcon = { Icon(Icons.Filled.LinkOff, null, tint = MaterialTheme.colorScheme.error) },
+            )
         }
     }
 }
 
 private fun Context.clipboard() = getSystemService(ClipboardManager::class.java)
 
+/** Trykk limer inn. Hold inne for resten av utklippsvalgene. */
 @Composable
-private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, label: Boolean) {
+private fun PasteAction(vm: AppViewModel, s: Session, modifier: Modifier, beside: Boolean) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var multiline by remember { mutableStateOf<String?>(null) }
@@ -291,22 +306,21 @@ private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, la
         )
     }
     Box(modifier) {
-        Action(Icons.Filled.ContentPaste, "Utklipp", Modifier.fillMaxWidth(), label) { open = true }
+        Action(Icons.Filled.ContentPaste, "Lim inn", Modifier.fillMaxWidth(), beside = beside, onLongClick = { open = true }) {
+            send(transfer = { text ->
+                val all = s.sendClipboard(text)
+                when {
+                    !s.pasteUnreliable || text.length > 2_000 -> s.shortcut('v'.code, Keysym.CTRL)
+                    '\n' in text || '\t' in text -> multiline = text
+                    else -> s.typeClipboard(text)
+                }
+                all
+            })
+        }
         DropdownMenu(open, { open = false }) {
             @Composable
             fun item(text: String, action: () -> Unit) = DropdownMenuItem({ Text(text) }, { open = false; action() })
             item("Kopier (Ctrl+C)") { s.shortcut('c'.code, Keysym.CTRL) }
-            item("Lim inn") {
-                send(transfer = { text ->
-                    val all = s.sendClipboard(text)
-                    when {
-                        !s.pasteUnreliable || text.length > 2_000 -> s.shortcut('v'.code, Keysym.CTRL)
-                        '\n' in text || '\t' in text -> multiline = text
-                        else -> s.typeClipboard(text)
-                    }
-                    all
-                })
-            }
             item("Lim inn i terminal (Ctrl+Shift+V)") { send { s.shortcut('V'.code, Keysym.CTRL, Keysym.SHIFT) } }
             item("Skriv inn som tastetrykk") { send(limit = 2_000, transfer = { s.typeClipboard(it); true }) }
             item("Send uten å lime inn") { send() }
@@ -319,19 +333,26 @@ private fun ClipboardAction(vm: AppViewModel, s: Session, modifier: Modifier, la
     }
 }
 
-/** Knapp i verktøylinjen: med tekst under når det er plass, ellers bare symbol. */
+/** Knapp i verktøylinjen. Teksten står under symbolet, eller ved siden av ([beside]) når linjen er lav og bred. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Action(
-    icon: ImageVector, label: String, modifier: Modifier, showLabel: Boolean, on: Boolean = false,
-    tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit,
+    icon: ImageVector, label: String, modifier: Modifier, showLabel: Boolean = true, on: Boolean = false, beside: Boolean = false,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
-    val color = if (on) MaterialTheme.colorScheme.primary else tint
-    Column(
-        modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onClick),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val area = modifier.fillMaxHeight().combinedClickable(
+        role = Role.Button, onLongClickLabel = if (onLongClick != null) "Flere valg" else null, onLongClick = onLongClick, onClick = onClick,
+    )
+    val text = @Composable { style: TextStyle ->
+        Text(label, color = color, style = style, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (beside) Row(area, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Icon(icon, null, tint = color)
+        text(MaterialTheme.typography.labelLarge)
+    } else Column(area, Arrangement.Center, Alignment.CenterHorizontally) {
         Icon(icon, if (showLabel) null else label, tint = color)
-        if (showLabel) Text(label, color = color, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (showLabel) text(MaterialTheme.typography.labelMedium)
     }
 }
 

@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import no.kilemann.kilevnc.data.Session
 import no.kilemann.kilevnc.rfb.Button
+import no.kilemann.kilevnc.rfb.Keysym
 import kotlin.math.abs
 
 /**
@@ -42,6 +43,14 @@ class RemoteFrame(context: Context, session: Session, private val onPadMoved: (F
         pad.visibility = View.GONE
     }
 
+    fun showModifiers(m: Set<Int>) = pad.showModifiers(m)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Over tastaturet på en liggende telefon er det bare en smal stripe igjen
+        pad.setCompact(MeasureSpec.getSize(heightMeasureSpec) < 220 * resources.displayMetrics.density)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private fun freeX() = maxOf(1f, (width - pad.width).toFloat())
     private fun freeY() = maxOf(1f, (height - pad.height).toFloat())
 
@@ -62,7 +71,7 @@ class RemoteFrame(context: Context, session: Session, private val onPadMoved: (F
     }
 }
 
-/** Tegnet som en mus: venstre knapp, hjul, høyre knapp, og et håndtak nederst for å flytte panelet. */
+/** Tegnet som en mus: venstre knapp, hjul, høyre knapp. Nederst Ctrl og Shift, med et håndtak imellom for å flytte panelet. */
 @SuppressLint("ViewConstructor")
 private class MousePad(
     context: Context, session: Session, onDrag: (Float, Float) -> Unit, onDropped: () -> Unit,
@@ -71,17 +80,39 @@ private class MousePad(
     private val left = PadButton(context, session, Button.LEFT, "Venstre museknapp")
     private val right = PadButton(context, session, Button.RIGHT, "Høyre museknapp")
     private val wheel = PadWheel(context, session)
+    private val ctrl = PadModifier(context, session, Keysym.CTRL, "Ctrl")
+    private val shift = PadModifier(context, session, Keysym.SHIFT, "Shift")
+    private val row = LinearLayout(context)
+    private val bottom = LinearLayout(context)
+    private var compact = false
 
     init {
         orientation = VERTICAL
         contentDescription = "Musepanel"
         fun size(w: Int, h: Int) = LayoutParams((w * dp).toInt(), (h * dp).toInt())
-        val row = LinearLayout(context)
         row.addView(left, size(62, 88))
         row.addView(wheel, size(48, 88))
         row.addView(right, size(62, 88))
         addView(row)
-        addView(PadHandle(context, onDrag, onDropped), size(172, 40))
+        bottom.addView(ctrl, size(52, 44))
+        bottom.addView(PadHandle(context, onDrag, onDropped), size(68, 44))
+        bottom.addView(shift, size(52, 44))
+        addView(bottom)
+    }
+
+    fun showModifiers(m: Set<Int>) { ctrl.show(m); shift.show(m) }
+
+    /** Kalles midt i en måling, så størrelsene settes direkte i stedet for å be om en ny runde. */
+    fun setCompact(v: Boolean) {
+        if (v == compact) return
+        compact = v
+        fun resize(r: LinearLayout, h: Int) {
+            for (i in 0 until r.childCount) r.getChildAt(i).let { it.layoutParams.height = (h * dp).toInt(); it.forceLayout() }
+            r.forceLayout()
+        }
+        resize(row, if (v) 54 else 88)
+        resize(bottom, if (v) 36 else 44)
+        forceLayout()
     }
 
     fun release() { left.release(); right.release(); wheel.release() }
@@ -109,7 +140,7 @@ private abstract class PadPart(context: Context) : View(context) {
         path.reset()
         path.addRoundRect(rect, floatArrayOf(tl, tl, tr, tr, br, br, bl, bl).map { it * dp }.toFloatArray(), Path.Direction.CW)
         paint.style = Paint.Style.FILL
-        paint.color = if (isPressed) ACCENT else BODY
+        paint.color = if (isPressed || isSelected) ACCENT else BODY
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp
@@ -117,7 +148,7 @@ private abstract class PadPart(context: Context) : View(context) {
         canvas.drawPath(path, paint)
     }
 
-    protected fun mark() { paint.style = Paint.Style.FILL; paint.color = if (isPressed) DARK else LIGHT }
+    protected fun mark() { paint.style = Paint.Style.FILL; paint.color = if (isPressed || isSelected) DARK else LIGHT }
 
     protected companion object {
         const val BODY = 0xD91F2A2E.toInt()
@@ -211,7 +242,7 @@ private class PadWheel(context: Context, private val session: Session) : PadPart
         body(canvas, 4f, 4f, 4f, 4f)
         mark()
         for (dir in intArrayOf(-1, 1)) {
-            val y = height / 2f + dir * 28 * dp
+            val y = height / 2f + dir * minOf(28 * dp, height * 0.34f)
             arrow.reset()
             arrow.moveTo(width / 2f - 8 * dp, y - dir * 4 * dp)
             arrow.lineTo(width / 2f + 8 * dp, y - dir * 4 * dp)
@@ -219,7 +250,44 @@ private class PadWheel(context: Context, private val session: Session) : PadPart
             arrow.close()
             canvas.drawPath(arrow, paint)
         }
-        for (i in -1..1) canvas.drawRoundRect(width / 2f - 7 * dp, height / 2f + (i * 7 - 1) * dp, width / 2f + 7 * dp, height / 2f + (i * 7 + 1) * dp, dp, dp, paint)
+        if (height > 70 * dp) for (i in -1..1) canvas.drawRoundRect(width / 2f - 7 * dp, height / 2f + (i * 7 - 1) * dp, width / 2f + 7 * dp, height / 2f + (i * 7 + 1) * dp, dp, dp, paint)
+    }
+}
+
+/** Trykk for å låse tasten, trykk igjen for å slippe. Holdes den inne, gjelder den bare så lenge, som på et tastatur. */
+@SuppressLint("ViewConstructor")
+private class PadModifier(context: Context, private val session: Session, private val keysym: Int, private val label: String) : PadPart(context) {
+    private var wasOn = false
+
+    init { contentDescription = "$label på musepanelet" }
+
+    fun show(m: Set<Int>) { if (isSelected != keysym in m) { isSelected = keysym in m; invalidate() } }
+
+    private fun set(on: Boolean) { if (on != keysym in session.modifiers) session.toggleModifier(keysym) }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                wasOn = keysym in session.modifiers
+                set(true)
+            }
+            MotionEvent.ACTION_UP -> if (wasOn || e.eventTime - e.downTime > 400) set(false)
+            MotionEvent.ACTION_CANCEL -> set(wasOn)
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean { session.toggleModifier(keysym); return super.performClick() }
+
+    override fun onDraw(canvas: Canvas) {
+        val isCtrl = keysym == Keysym.CTRL
+        body(canvas, 4f, 4f, if (isCtrl) 4f else 20f, if (isCtrl) 20f else 4f)
+        mark()
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 13 * dp
+        canvas.drawText(label, width / 2f, height / 2f + 5 * dp, paint)
     }
 }
 
@@ -243,8 +311,8 @@ private class PadHandle(context: Context, private val onDrag: (Float, Float) -> 
     }
 
     override fun onDraw(canvas: Canvas) {
-        body(canvas, 4f, 4f, 20f, 20f)
+        body(canvas, 4f, 4f, 4f, 4f)
         mark()
-        for (i in -2..2) canvas.drawCircle(width / 2f + i * 10 * dp, height / 2f, 2 * dp, paint)
+        for (i in -1..1) canvas.drawCircle(width / 2f + i * 10 * dp, height / 2f, 2 * dp, paint)
     }
 }
