@@ -196,6 +196,8 @@ p = next(n for n in nodes() if n.get("content-desc") == "Flytt musepanelet"); v 
 bottom = lambda n: int(re.findall(r"\d+", n.get("bounds"))[3]); check("hele panelet er synlig over tastaturet", bottom(p) <= bottom(v) + 2, f"{p.get('bounds')} i {v.get('bounds')}")
 tap("Tastatur"); time.sleep(1)
 adb("shell", "wm", "size", "1600x2560"); adb("shell", "wm", "density", "320"); time.sleep(6); shot("4g-nettbrett")
+hidden = find("Esc", 1) is None; mer("Vis taster"); on = find("Esc", 3) is not None; shot("4g2-taster"); mer("Skjul taster")
+check("tastene vises bare når de trengs", hidden and on and find("Esc", 1) is None)
 tap("Tastatur"); time.sleep(3); shot("4h-nettbrett-tastatur"); tap("Tastatur"); time.sleep(1)
 tap("Mer"); time.sleep(1); shot("4i-nettbrett-mer"); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 tap("Mus"); adb("shell", "wm", "size", "reset"); adb("shell", "wm", "density", "reset"); time.sleep(6)

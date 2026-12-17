@@ -2,6 +2,11 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.7.1] – 2026-12-17
+
+### Endret
+- Nettbrett har nå også bare fire knapper: «Mus», «Tastatur», «Lim inn» og «Mer». Esc, Ctrl, piltaster og resten vises sammen med tastaturet, eller når du velger «Vis taster» under «Mer». «Tilpass» ligger også der
+
 ## [0.7.0] – 2026-12-17
 
 ### Endret

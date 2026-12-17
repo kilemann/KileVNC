@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
@@ -167,29 +168,33 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
                 Action(if (keyboardOpen) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard, "Tastatur", each, on = keyboardOpen, beside = beside, onClick = toggleKeyboard)
                 PasteAction(vm, session, each, beside)
             }
+            // Tastene brukes sjelden, så de vises bare sammen med tastaturet eller når de er slått på under «Mer»
+            val keysVisible = showKeys || keyboardOpen
+            val extra = @Composable { item: MenuItem ->
+                item("Tilpass til skjermen", Icons.Filled.FitScreen) { view?.fitScreen() }
+                item(if (showKeys) "Skjul taster" else "Vis taster", Icons.Filled.KeyboardCommandKey) { showKeys = !showKeys }
+            }
             if (wide) Row(
                 Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainer),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 main(Modifier.width(108.dp), true)
-                VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
-                Keys(session, Modifier.weight(1f))
-                VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+                if (keysVisible) {
+                    VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+                    Keys(session, Modifier.weight(1f))
+                    VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+                } else Spacer(Modifier.weight(1f))
                 LockIcon(session)
-                Action(Icons.Filled.FitScreen, "Tilpass", Modifier.width(52.dp), showLabel = false) { view?.fitScreen() }
-                MoreAction(vm, Modifier.width(52.dp), showLabel = false)
+                MoreAction(vm, Modifier.width(108.dp), beside = true, extra)
             } else {
-                if (showKeys || keyboardOpen) Keys(session, Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                if (keysVisible) Keys(session, Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainerHigh))
                 Row(
                     Modifier.fillMaxWidth().height(BAR).background(MaterialTheme.colorScheme.surfaceContainer),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     main(Modifier.weight(1f), false)
                     LockIcon(session)
-                    MoreAction(vm, Modifier.weight(1f), showLabel = true) { item ->
-                        item("Tilpass til skjermen", Icons.Filled.FitScreen) { view?.fitScreen() }
-                        item(if (showKeys) "Skjul taster" else "Vis taster", Icons.Filled.KeyboardCommandKey) { showKeys = !showKeys }
-                    }
+                    MoreAction(vm, Modifier.weight(1f), beside = false, extra)
                 }
             }
         }
@@ -243,15 +248,15 @@ private fun MultilineDialog(onType: () -> Unit, onPaste: () -> Unit, onCancel: (
     dismissButton = { TextButton(onPaste) { Text("Ctrl+V") } },
 )
 
-/** Det som brukes sjelden: styring, pekerfart og frakobling. [extra] er knapper det ikke er plass til i linjen. */
+/** Det som brukes sjelden: styring, pekerfart og frakobling. [extra] legger til valg som hører til skjermbildet. */
 @Composable
-private fun MoreAction(vm: AppViewModel, modifier: Modifier, showLabel: Boolean, extra: @Composable (MenuItem) -> Unit = {}) {
+private fun MoreAction(vm: AppViewModel, modifier: Modifier, beside: Boolean, extra: @Composable (MenuItem) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val item: MenuItem = { text, icon, onClick ->
         DropdownMenuItem({ Text(text) }, { open = false; onClick() }, leadingIcon = { Icon(icon, null) })
     }
     Box(modifier) {
-        Action(Icons.Filled.MoreVert, "Mer", Modifier.fillMaxWidth(), showLabel) { open = true }
+        Action(Icons.Filled.MoreVert, "Mer", Modifier.fillMaxWidth(), beside = beside) { open = true }
         DropdownMenu(open, { open = false }) {
             @Composable
             fun mode(text: String, icon: ImageVector, trackpad: Boolean) = DropdownMenuItem(
@@ -337,7 +342,7 @@ private fun PasteAction(vm: AppViewModel, s: Session, modifier: Modifier, beside
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Action(
-    icon: ImageVector, label: String, modifier: Modifier, showLabel: Boolean = true, on: Boolean = false, beside: Boolean = false,
+    icon: ImageVector, label: String, modifier: Modifier, on: Boolean = false, beside: Boolean = false,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -351,8 +356,8 @@ private fun Action(
         Icon(icon, null, tint = color)
         text(MaterialTheme.typography.labelLarge)
     } else Column(area, Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(icon, if (showLabel) null else label, tint = color)
-        if (showLabel) text(MaterialTheme.typography.labelMedium)
+        Icon(icon, null, tint = color)
+        text(MaterialTheme.typography.labelMedium)
     }
 }
 
