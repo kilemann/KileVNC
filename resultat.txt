@@ -1,0 +1,35 @@
+OK    enheter i listen 
+OK    ingen feilmelding 
+OK    fjernskjermen har tastaturfokus 
+OK    første trykk åpner tastaturet 
+OK    trykk treffer riktig sted x:399 y:298 screen:0 window:0
+OK    høyre knapp på panelet ['D3', 'U3']
+OK    rullehjul opp og ned ['D4', 'U4', 'D5', 'U5']
+OK    rullehjulet gjentar når det holdes 20
+OK    holde venstre og dra samtidig ['D1', 'M', 'U1'] ['x:1189', 'y:649'] -> ['x:1133', 'y:631']
+OK    Ctrl gjelder for flere klikk ['K:Control_L', 'D1', 'U1', 'k:Control_L', 'K:Control_L', 'D1', 'U1', 'k:Control_L']
+OK    Ctrl slippes igjen ['D1', 'U1']
+OK    panelet kan flyttes (855, 2195) -> (558, 1799)
+OK    glidebryteren kan dras trykk: Pekerfart: 1 ×, halvveis: Pekerfart: 2,25 ×, slutt: Pekerfart: 4 ×, ramme [308, 1709, 1064, 1825]
+OK    pekerfart 4x flytter pekeren 4 ganger så langt 116 mot 472 piksler
+OK    panelet lukkes, og berøring er tilbake x:399 y:298 screen:0 window:0
+OK    trykk på skjermen åpner ikke tastaturet 
+OK    tastatur 'Hei fra appen\n'
+OK    skjermtastatur vises 
+OK    utklippstavle begge veier, og av-bryteren virker 'Blåbær på øya 100 €'
+OK    skriv inn som tastetrykk 'Hei fra appen\nBlåbær på øya 100 €\n'
+OK    lim inn kobler ikke fra 
+OK    spør før frakobling 
+OK    tastaturet åpnes hver gang 5 av 5
+OK    avbryt beholder økten 
+OK    tastaturknappen lukker også 
+OK    hele panelet er synlig over tastaturet [1231,167][1409,261] i [136,0][2400,268]
+OK    tastene vises bare når de trengs 
+OK    økten overlever ny skjermstørrelse 
+OK    tastaturet lukkes når man går ut 
+OK    RSA-AES-økt er kryptert 
+OK    økten lever etter bakgrunn 
+OK    tastaturet holder seg lukket etter bakgrunn 
+OK    brudd vises for brukeren 
+OK    lim inn skriver teksten mot x11vnc 'linje én\nlinje to €\n'
+OK    ingen krasj 
