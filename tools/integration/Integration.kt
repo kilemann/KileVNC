@@ -1,4 +1,5 @@
 import no.kilemann.kilevnc.rfb.*
+import no.kilemann.kilevnc.rfb.Probe as StatusProbe
 import java.io.*
 import java.util.concurrent.*
 
@@ -102,6 +103,26 @@ fun main(a: Array<String>) {
             if (p.client.clipboardUtf8) check("alle tegn begge veier", got == euro && back == euro)
             p.client.sendClipboard(long); Thread.sleep(1500); paste().let { check("lang tekst", it == long, "${it.length} av ${long.length} tegn") }
             check("tilkoblingen lever", p.error == null && p.closed.count == 1L, p.error?.message ?: ""); p.client.close()
+        }
+        "probe" -> {
+            fun pr(port: Int, pw: String = "hemmelig", host: String = "127.0.0.1", t: Int = 3000, user: String = "") = StatusProbe.check(RfbConfig(host, port, user, pw, connectTimeoutMs = t))
+            pr(port).let { check("klar", it is ProbeResult.Ready, it.toString()) }
+            pr(5972).let { check("klar med RSA-AES", it is ProbeResult.Ready, it.toString()) }
+            pr(5973).let { check("klar mot x11vnc", it is ProbeResult.Ready, it.toString()) }
+            check("ingen server", pr(5998) == ProbeResult.Refused)
+            check("ukjent navn", pr(5900, host = "finnes-ikke.invalid") == ProbeResult.UnknownHost)
+            // Noen sandkasser avviser all trafikk ut med en gang. Da finnes ingen adresse som bare ikke svarer
+            val firewalled = try { java.net.Socket().use { it.connect(java.net.InetSocketAddress("203.0.113.5", 5900), 800) }; false } catch (e: java.net.ConnectException) { true } catch (e: Exception) { false }
+            if (firewalled) println("      svarer ikke: hoppet over, nettverket her avviser alt")
+            else pr(5900, host = "10.255.255.1", t = 800).let { check("svarer ikke", it == ProbeResult.NoAnswer, it.toString()) }
+            val silent = java.net.ServerSocket(5997); Thread { while (true) try { silent.accept() } catch (e: Exception) { break } }.start()
+            pr(5997, t = 800).let { check("ikke VNC", it == ProbeResult.NotVnc, it.toString()) }; silent.close()
+            pr(port, "feil").let { check("feil passord", it == ProbeResult.WrongPassword, it.toString()) }
+            // Mange sjekker mot TigerVNC med standard utestenging skal ikke stenge oss ute
+            val n = (1..40).count { pr(port) is ProbeResult.Ready }
+            check("40 sjekker på rad", n == 40, "$n av 40")
+            val p = Probe(RfbConfig("127.0.0.1", port, password = "hemmelig")); p.client.start(); p.up.await(10, TimeUnit.SECONDS)
+            check("innlogging virker etter mange sjekker", p.error == null && p.fb != null, p.error?.message ?: ""); p.client.close()
         }
         "freeze" -> {
             val p = Probe(RfbConfig("127.0.0.1", port, password = "hemmelig", silenceLimitMs = 15_000)); p.client.start(); p.up.await(10, TimeUnit.SECONDS)

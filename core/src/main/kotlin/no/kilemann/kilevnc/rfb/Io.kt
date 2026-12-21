@@ -7,7 +7,11 @@ import java.io.OutputStream
 import java.io.SequenceInputStream
 
 /** Feil som skal vises til brukeren. [retry] = false betyr at automatisk ny tilkobling ikke hjelper. */
-class RfbException(message: String, val retry: Boolean = true, cause: Throwable? = null) : Exception(message, cause)
+class RfbException(
+    message: String, val retry: Boolean = true, cause: Throwable? = null, val kind: Kind = Kind.OTHER,
+) : Exception(message, cause) {
+    enum class Kind { REFUSED, NO_ANSWER, UNKNOWN_HOST, NOT_VNC, AUTH, KEY_CHANGED, OTHER }
+}
 
 /** Bufret leser med big-endian-tall, slik RFB bruker. */
 class RfbInput(@Volatile private var src: InputStream) {

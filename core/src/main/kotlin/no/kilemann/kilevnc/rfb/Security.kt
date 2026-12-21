@@ -186,6 +186,11 @@ private class EaxOutput(private val dst: OutputStream, key: ByteArray) : OutputS
  * Nøkkelen til serveren sammenlignes med den vi så sist, slik SSH gjør.
  */
 internal class Ra2(private val type: Int) {
+    private companion object {
+        /** Å lage en RSA-nøkkel tar tid på telefon, så én nøkkel brukes så lenge appen kjører. Øktnøklene er nye hver gang. */
+        val clientKeys by lazy { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() }
+    }
+
     private val is256 = type == SecurityType.RA2_256 || type == SecurityType.RA2_NE_256
     private val keySize = if (is256) 32 else 16
     private val rng = SecureRandom()
@@ -216,9 +221,9 @@ internal class Ra2(private val type: Int) {
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(serverKey).take(16)
             .joinToString(":") { "%02x".format(it) }
         if (!trustKey(fingerprint))
-            throw RfbException("Serverens krypteringsnøkkel er ikke den samme som sist. Har du installert maskinen på nytt, kan du godta den nye nøkkelen.", retry = false)
+            throw RfbException("Serverens krypteringsnøkkel er ikke den samme som sist. Har du installert maskinen på nytt, kan du godta den nye nøkkelen.", retry = false, kind = RfbException.Kind.KEY_CHANGED)
 
-        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val pair = clientKeys
         val pub = pair.public as RSAPublicKey
         val clientKey = Msg().i32(2048).raw(fixed(pub.modulus, 256)).raw(fixed(pub.publicExponent, 256)).toByteArray()
         out.write(clientKey)
@@ -256,7 +261,7 @@ internal class Ra2(private val type: Int) {
         val credentials = Msg()
         when (inp.u8()) {
             1 -> {
-                if (user.isEmpty()) throw RfbException("Denne maskinen krever både brukernavn og passord", retry = false)
+                if (user.isEmpty()) throw RfbException("Denne maskinen krever både brukernavn og passord", retry = false, kind = RfbException.Kind.AUTH)
                 val u = user.toByteArray(); credentials.u8(u.size.coerceAtMost(255)).raw(u.copyOf(u.size.coerceAtMost(255)))
             }
             2 -> credentials.u8(0)

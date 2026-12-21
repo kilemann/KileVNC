@@ -22,6 +22,8 @@ class RfbConfig(
     val encodings: List<Int> = Encoding.PICTURE,
     val securityTypes: List<Int> = SecurityType.PREFERRED,
     val connectTimeoutMs: Int = 8_000,
+    /** Bare logg inn og koble fra igjen. Brukes for å se om maskinen er klar. */
+    val probeOnly: Boolean = false,
     val silenceLimitMs: Long = 30_000,
 )
 
@@ -105,7 +107,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         try {
             connect()
             handshake()
-            while (true) message()
+            while (!config.probeOnly) message()
         } catch (e: Throwable) {
             if (!userClosed) error = failure ?: explain(e)
         } finally {
@@ -118,10 +120,15 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
 
     private fun explain(e: Throwable): RfbException = when (e) {
         is RfbException -> e
-        is UnknownHostException -> RfbException("Finner ikke «${config.host}» på nettverket", cause = e)
-        is SocketTimeoutException -> RfbException("Får ikke svar fra ${config.host}:${config.port}. Er maskinen på, og er du på samme nett eller VPN?", cause = e)
-        is ConnectException -> RfbException("${config.host}:${config.port} avviser tilkoblingen. Kjører VNC-serveren?", cause = e)
-        is NoRouteToHostException -> RfbException("Når ikke ${config.host} fra dette nettverket", cause = e)
+        is UnknownHostException -> RfbException("Finner ikke «${config.host}» på nettverket", cause = e, kind = RfbException.Kind.UNKNOWN_HOST)
+        is SocketTimeoutException ->
+            if (socket.isConnected) RfbException("${config.host}:${config.port} svarer, men ikke som en VNC-server", cause = e, kind = RfbException.Kind.NOT_VNC)
+            else RfbException("Får ikke svar fra ${config.host}:${config.port}. Er maskinen på, og er du på samme nett eller VPN?", cause = e, kind = RfbException.Kind.NO_ANSWER)
+        // «Connection refused» betyr at maskinen svarte. «Network is unreachable» kommer også som ConnectException
+        is ConnectException ->
+            if (e.message?.contains("refused", ignoreCase = true) == true) RfbException("${config.host}:${config.port} avviser tilkoblingen. Kjører VNC-serveren?", cause = e, kind = RfbException.Kind.REFUSED)
+            else RfbException("Når ikke ${config.host} fra dette nettverket", cause = e, kind = RfbException.Kind.NO_ANSWER)
+        is NoRouteToHostException -> RfbException("Når ikke ${config.host} fra dette nettverket", cause = e, kind = RfbException.Kind.NO_ANSWER)
         is OutOfMemoryError -> RfbException("Skjermbildet er for stort for minnet på enheten", retry = false, cause = e)
         is IOException -> RfbException("Mistet forbindelsen til ${config.host}", cause = e)
         else -> RfbException("Uventet feil: ${e.message ?: e.javaClass.simpleName}", cause = e)
@@ -133,7 +140,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         socket.tcpNoDelay = true
         socket.keepAlive = true
         socket.connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
-        socket.soTimeout = 20_000
+        socket.soTimeout = if (config.probeOnly) config.connectTimeoutMs else 20_000
         inp = RfbInput(socket.getInputStream())
         out = socket.getOutputStream()
     }
@@ -141,7 +148,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
     private fun handshake() {
         val banner = String(inp.bytes(12), Charsets.ISO_8859_1)
         val m = Regex("RFB (\\d{3})\\.(\\d{3})\n").matchEntire(banner)
-            ?: throw RfbException("${config.host}:${config.port} er ikke en VNC-server", retry = false)
+            ?: throw RfbException("${config.host}:${config.port} er ikke en VNC-server", retry = false, kind = RfbException.Kind.NOT_VNC)
         val major = m.groupValues[1].toInt()
         val minor = m.groupValues[2].toInt()
         val v = if (major > 3 || minor >= 8) 8 else if (minor == 7) 7 else 3
@@ -172,7 +179,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
             val result = inp.i32()
             if (result != 0) {
                 val reason = if (v == 8) try { inp.text(4096, "feilmelding") } catch (_: Exception) { "" } else ""
-                throw RfbException("Innlogging feilet. Sjekk passordet." + if (reason.isBlank()) "" else " (Serveren sier: $reason)", retry = false)
+                throw RfbException("Innlogging feilet. Sjekk passordet." + if (reason.isBlank()) "" else " (Serveren sier: $reason)", retry = false, kind = RfbException.Kind.AUTH)
             }
         }
 
@@ -181,6 +188,12 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         val h = inp.u16()
         inp.skip(16) // Serverens pikselformat; vi ber om vårt eget
         val name = inp.text(64 * 1024, "maskinnavn")
+        if (config.probeOnly) {
+            // Innlogget. Koble fra uten å be om bilde, så store skjermer ikke koster minne
+            listener.onConnected(name, type)
+            userClosed = true
+            return
+        }
         serverName = name
         clipboardUtf8 = Clipboard.passesBytesThrough(name)
         pasteUnreliable = Clipboard.isX11vnc(name)

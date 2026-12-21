@@ -2,6 +2,16 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.8.0] – 2026-12-21
+
+### Nytt
+- Statusprikk for hver maskin i listen: klar, feil passord, VNC-serveren kjører ikke, eller svarer ikke
+- Sjekkes når listen åpnes og hvert 30. sekund, og med knappen øverst. Appen logger inn og ut igjen uten å hente bilde
+- Maskiner med feil passord sjekkes bare med knappen, så serveren ikke stenger deg ute
+
+### Rettet
+- «Network is unreachable» vises ikke lenger som at maskinen avviser tilkoblingen
+
 ## [0.7.1] – 2026-12-17
 
 ### Endret

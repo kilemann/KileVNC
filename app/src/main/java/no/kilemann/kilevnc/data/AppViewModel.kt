@@ -2,10 +2,17 @@ package no.kilemann.kilevnc.data
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import no.kilemann.kilevnc.rfb.Probe
+import no.kilemann.kilevnc.rfb.ProbeResult
+import no.kilemann.kilevnc.rfb.RfbConfig
+import java.util.concurrent.Executors
 
 sealed interface Screen {
     data object Devices : Screen
@@ -34,6 +41,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var autoCopy by mutableStateOf(settings.getBoolean("hent-utklipp", true))
         private set
     private var visible = false
+
+    /** Status per enhet i listen. Mangler mens første sjekk pågår. */
+    val status = mutableStateMapOf<String, ProbeResult>()
+    var checking by mutableStateOf(false)
+        private set
+    private val main = Handler(Looper.getMainLooper())
+    private val prober = Executors.newFixedThreadPool(4) { r -> Thread(r, "statussjekk").apply { isDaemon = true } }
+    private var round = 0
+    private var pending = 0
+    private val nextRound = Runnable { checkAll() }
+
+    /**
+     * Sjekker alle enhetene, og igjen hvert 30. sekund så lenge listen vises. Maskiner med feil passord eller ny
+     * nøkkel sjekkes bare når du trykker på knappen, så serveren ikke stenger deg ute etter flere feil.
+     */
+    fun checkAll(manual: Boolean = false) {
+        main.removeCallbacks(nextRound)
+        if (!visible || screen != Screen.Devices || devices.isEmpty()) return
+        val r = ++round
+        val list = devices.filter { manual || (status[it.id] != ProbeResult.WrongPassword && status[it.id] != ProbeResult.KeyChanged) }
+        if (manual) list.forEach { status.remove(it.id) }
+        pending = list.size
+        if (pending == 0) { main.postDelayed(nextRound, 30_000); return }
+        checking = true
+        list.forEach { d ->
+            prober.execute {
+                val res = Probe.check(RfbConfig(d.host, d.port, d.username, d.password, trustKey = { key -> d.serverKey == null || d.serverKey == key }))
+                main.post {
+                    if (r != round) return@post
+                    status[d.id] = res
+                    if (--pending == 0) { checking = false; main.postDelayed(nextRound, 30_000) }
+                }
+            }
+        }
+    }
+
+    private fun stopChecking() { main.removeCallbacks(nextRound); round++; checking = false }
 
     fun session(id: String) = sessions.firstOrNull { it.device.id == id }
     fun toggleSelected(id: String) { selected = if (id in selected) selected - id else selected + id }
@@ -65,7 +109,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleAutoCopy() { autoCopy = !autoCopy; settings.edit().putBoolean("hent-utklipp", autoCopy).apply() }
 
-    fun go(s: Screen) { screen = s; applyRates() }
+    fun go(s: Screen) { screen = s; applyRates(); if (s == Screen.Devices) checkAll() else stopChecking() }
 
     fun openOne(id: String) { keepOnly(setOf(id)); go(Screen.Remote(id, fromGrid = false)) }
     fun openSelected() { keepOnly(selected); go(Screen.Grid) }
@@ -107,6 +151,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val old = devices[i]
             // Ny adresse er en ny maskin, så den gamle nøkkelen gjelder ikke lenger
             devices[i] = if (old.host != d.host || old.port != d.port) d.copy(serverKey = null) else d
+            status.remove(d.id) // Nytt passord eller ny adresse skal sjekkes på nytt
         } else devices.add(d)
         store.save(devices)
         go(Screen.Devices)
@@ -119,7 +164,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         go(Screen.Devices)
     }
 
-    fun setVisible(v: Boolean) { visible = v; applyRates() }
+    fun setVisible(v: Boolean) { visible = v; applyRates(); if (v) checkAll() else stopChecking() }
 
     /** Full fart på skjermen du betjener, 2 bilder/s i rutenettet, og ingenting når det ikke vises. */
     private fun applyRates() {
@@ -134,5 +179,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { sessions.forEach { it.close() } }
+    override fun onCleared() { stopChecking(); prober.shutdownNow(); sessions.forEach { it.close() } }
 }

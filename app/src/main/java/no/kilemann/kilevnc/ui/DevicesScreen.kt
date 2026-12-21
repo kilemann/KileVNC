@@ -1,7 +1,9 @@
 package no.kilemann.kilevnc.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,16 +13,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Info
@@ -41,11 +46,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,6 +62,7 @@ import no.kilemann.kilevnc.BuildConfig
 import no.kilemann.kilevnc.data.AppViewModel
 import no.kilemann.kilevnc.data.Device
 import no.kilemann.kilevnc.data.Screen
+import no.kilemann.kilevnc.rfb.ProbeResult
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +81,7 @@ fun DevicesScreen(vm: AppViewModel) {
                     }
                 },
                 actions = {
+                    if (vm.devices.isNotEmpty()) IconButton({ vm.checkAll(manual = true) }, enabled = !vm.checking) { Icon(Icons.Filled.Refresh, "Sjekk status nå") }
                     IconButton({ vm.go(Screen.Edit(Device(), isNew = true)) }) { Icon(Icons.Filled.Add, "Legg til enhet") }
                 },
             )
@@ -115,6 +123,7 @@ fun DevicesScreen(vm: AppViewModel) {
                                 if (d.port == 5900) d.host else "${d.host}:${d.port}",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            StatusLine(vm.status[d.id])
                         }
                         IconButton({ vm.go(Screen.Edit(d, isNew = false)) }) { Icon(Icons.Filled.Edit, "Rediger ${d.name}") }
                     }
@@ -122,11 +131,34 @@ fun DevicesScreen(vm: AppViewModel) {
             }
             item {
                 Text(
-                    "Trykk på en enhet for å styre den. Kryss av flere for å se dem samtidig.",
+                    "Trykk på en enhet for å styre den. Kryss av flere for å se dem samtidig.\n«Klar» betyr at innloggingen virker. Appen logger inn og ut igjen hvert 30. sekund mens listen vises.",
                     Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+    }
+}
+
+private val Green = Color(0xFF4FD1B5)
+private val Amber = Color(0xFFF2C14E)
+private val Red = Color(0xFFFF8A7A)
+
+@Composable
+private fun StatusLine(r: ProbeResult?) {
+    val (color, text) = when (r) {
+        null -> Color.Gray to "Sjekker …"
+        is ProbeResult.Ready -> Green to "Klar · ${r.ms} ms"
+        ProbeResult.WrongPassword -> Red to "Svarer, men passordet stemmer ikke"
+        ProbeResult.KeyChanged -> Amber to "Krypteringsnøkkelen er endret. Koble til for å godta"
+        is ProbeResult.Problem -> Amber to r.message
+        ProbeResult.Refused -> Amber to "Maskinen er på, men VNC-serveren kjører ikke"
+        ProbeResult.NotVnc -> Amber to "Svarer, men ikke som VNC-server. Sjekk porten"
+        ProbeResult.NoAnswer -> Red to "Svarer ikke: av, i dvale eller utenfor nettet"
+        ProbeResult.UnknownHost -> Red to "Finner ikke navnet på nettet"
+    }
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).background(color, CircleShape))
+        Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 

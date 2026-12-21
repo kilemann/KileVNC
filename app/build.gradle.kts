@@ -5,8 +5,8 @@ plugins {
 }
 
 // Versjon: oppdater begge ved hver release, og skriv i CHANGELOG.md
-val appVersionName = "0.7.1"
-val appVersionCode = 14
+val appVersionName = "0.8.0"
+val appVersionCode = 15
 
 android {
     namespace = "no.kilemann.kilevnc"
