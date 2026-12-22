@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -169,6 +172,7 @@ fun EditScreen(vm: AppViewModel, device: Device, isNew: Boolean) {
     var host by rememberSaveable { mutableStateOf(device.host) }
     var port by rememberSaveable { mutableStateOf(device.port.toString()) }
     var user by rememberSaveable { mutableStateOf(device.username) }
+    var hideCursor by rememberSaveable { mutableStateOf(device.hideCursor) }
     var password by remember { mutableStateOf(device.password) }
     var show by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -202,10 +206,20 @@ fun EditScreen(vm: AppViewModel, device: Device, isNew: Boolean) {
                         Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (show) "Skjul passord" else "Vis passord")
                     }
                 })
+            Row(
+                field.toggleable(hideCursor, role = Role.Switch) { hideCursor = it }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Skjul appens musepeker")
+                    Text("Slå på hvis du ser to pekere på denne maskinen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(hideCursor, null)
+            }
             Button(
                 {
                     val h = host.trim()
-                    vm.saveDevice(device.copy(name = name.trim().ifEmpty { h }, host = h, port = portNumber ?: 5900, username = user.trim(), password = password))
+                    vm.saveDevice(device.copy(name = name.trim().ifEmpty { h }, host = h, port = portNumber ?: 5900, username = user.trim(), password = password, hideCursor = hideCursor))
                 },
                 field, enabled = host.isNotBlank() && portNumber != null,
             ) { Text("Lagre") }

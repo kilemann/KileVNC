@@ -2,6 +2,11 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.8.1] – 2026-12-22
+
+### Nytt
+- «Skjul appens musepeker» når du redigerer en maskin. For servere som tegner pekeren inn i bildet selv, f.eks. wayvnc på Raspberry Pi 3B+, der du ellers ser to
+
 ## [0.8.0] – 2026-12-21
 
 ### Nytt

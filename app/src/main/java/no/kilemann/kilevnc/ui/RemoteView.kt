@@ -88,7 +88,7 @@ class RemoteView(context: Context, private val session: Session, private val int
         matrix.postTranslate(vp.left, vp.top)
         paint.isFilterBitmap = vp.scale < 3f // Skarpe piksler når man zoomer langt inn
         canvas.drawBitmap(b, matrix, paint)
-        if (interactive) drawCursor(canvas)
+        if (interactive && !session.device.hideCursor) drawCursor(canvas)
     }
 
     private var cursorSource: CursorImage? = null

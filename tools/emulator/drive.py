@@ -235,6 +235,19 @@ time.sleep(1)
 add("Xfce", "10.0.2.2", 5973, "hemmelig", False); tap("Xfce"); time.sleep(5)
 tap("Lim inn"); time.sleep(1); shot("8c-flere-linjer"); tap("Skriv inn"); time.sleep(2); adb("shell", "input", "keyevent", "KEYCODE_ENTER"); time.sleep(1)
 t = open("/tmp/typed3.txt").read(); check("lim inn skriver teksten mot x11vnc", t == "linje én\nlinje to €\n", repr(t)); shot("8d-x11vnc")
+# Skjul appens peker: på en tom del av skjermen skal det da bare være bakgrunn der pekeren står
+def pointer_visible(name):
+    v = next(n for n in nodes() if n.get("content-desc") == "Skjermen til Xfce")
+    a0, b0, a1, b1 = map(int, re.findall(r"\d+", v.get("bounds"))); k = min((a1 - a0) / 1024, (b1 - b0) / 768)
+    px, py = int((a0 + a1) / 2 + (980 - 512) * k), int((b0 + b1) / 2 + (730 - 384) * k)
+    press(px, py); time.sleep(1.5); shot(name)
+    out = subprocess.run(["/usr/bin/python3", "-c", f"from PIL import Image; print(len(Image.open('shots/{name}.png').convert('RGB').crop(({px-25},{py-25},{px+25},{py+25})).getcolors(9999)))"], capture_output=True).stdout
+    return int(out) > 1
+time.sleep(6); shown = pointer_visible("8f-peker")
+mer("Koble fra"); tap("Koble fra"); time.sleep(1)
+tap("Rediger Xfce"); tap("Skjul appens musepeker"); shot("8g-valg"); tap("Lagre"); time.sleep(1)
+tap("Xfce"); time.sleep(5); hidden = not pointer_visible("8h-uten-peker")
+check("appens peker kan skjules per maskin", shown and hidden, f"synlig før: {shown}, skjult etter: {hidden}")
 mer("Koble fra"); tap("Koble fra"); time.sleep(1)
 tap("Om appen"); time.sleep(1); shot("9-om")
 finish()

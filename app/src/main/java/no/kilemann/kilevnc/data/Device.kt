@@ -23,6 +23,8 @@ data class Device(
     val password: String = "",
     /** Fingeravtrykk til serverens nøkkel fra første tilkobling (bare RSA-AES). */
     val serverKey: String? = null,
+    /** Noen servere tegner pekeren inn i bildet selv, f.eks. wayvnc med --render-cursor. Da skal ikke appen tegne en til. */
+    val hideCursor: Boolean = false,
 )
 
 /** Lagrer enhetene på telefonen. Passord krypteres med en nøkkel som aldri forlater Android Keystore. */
@@ -36,7 +38,7 @@ class DeviceStore(context: Context) {
             Device(
                 id = o.getString("id"), name = o.getString("navn"), host = o.getString("adresse"), port = o.getInt("port"),
                 username = o.optString("bruker"), password = decrypt(o.optString("passord")),
-                serverKey = o.optString("noekkel").ifEmpty { null },
+                serverKey = o.optString("noekkel").ifEmpty { null }, hideCursor = o.optBoolean("skjulpeker"),
             )
         }
     }
@@ -45,7 +47,8 @@ class DeviceStore(context: Context) {
         val arr = JSONArray()
         devices.forEach { d ->
             arr.put(JSONObject().put("id", d.id).put("navn", d.name).put("adresse", d.host).put("port", d.port)
-                .put("bruker", d.username).put("passord", encrypt(d.password)).put("noekkel", d.serverKey ?: ""))
+                .put("bruker", d.username).put("passord", encrypt(d.password)).put("noekkel", d.serverKey ?: "")
+                .put("skjulpeker", d.hideCursor))
         }
         prefs.edit().putString("liste", arr.toString()).apply()
     }
