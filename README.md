@@ -17,7 +17,7 @@ APK-en signeres med den faste nøkkelen `app/debug.keystore`. Egen nøkkel: legg
 |---|---|---|
 | x11vnc | VNC-passord | Testet |
 | TigerVNC | VNC-passord, RSA-AES | Testet |
-| wayvnc (Raspberry Pi OS) | RSA-AES med Linux-bruker | Testet på Raspberry Pi 3B+ (bilde, styring og kryptering) |
+| wayvnc (Raspberry Pi OS) | RSA-AES med Linux-bruker | Testet på Raspberry Pi 5 og 3B+ (bilde, styring og kryptering) |
 | TightVNC, UltraVNC (Windows) | VNC-passord | Ikke testet |
 | RealVNC Server | Krever innloggingen «VNC password» og kryptering slått av eller «prefer off» | Ikke testet |
 
