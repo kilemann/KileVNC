@@ -124,11 +124,35 @@ fun main(a: Array<String>) {
             val p = Probe(RfbConfig("127.0.0.1", port, password = "hemmelig")); p.client.start(); p.up.await(10, TimeUnit.SECONDS)
             check("innlogging virker etter mange sjekker", p.error == null && p.fb != null, p.error?.message ?: ""); p.client.close()
         }
+        "quality" -> {
+            val jpeg = JpegDecoder { d, n, w, h -> javax.imageio.ImageIO.read(ByteArrayInputStream(d, 0, n))?.takeIf { it.width == w && it.height == h }?.getRGB(0, 0, w, h, null, 0, w) }
+            val wayland = display.startsWith("wayland")
+            fun want(): Pair<IntArray, IntArray> {
+                if (!wayland) return truth(display)
+                sh("", "grim /tmp/grim.png"); val i = javax.imageio.ImageIO.read(File("/tmp/grim.png"))
+                return intArrayOf(i.width, i.height) to IntArray(i.width * i.height) { k -> i.getRGB(k % i.width, k / i.width) or (255 shl 24) }
+            }
+            /** Gjennomsnittlig avvik per fargekanal, 0-255. */
+            fun error(p: Probe): Double {
+                val (wh, t) = want(); val f = p.fb!!; if (f.width != wh[0] || f.height != wh[1]) return 999.0
+                return synchronized(f) { var e = 0L; for (i in t.indices) for (s in 0..16 step 8) e += Math.abs((t[i] shr s and 255) - (f.pixels[i] shr s and 255)); e.toDouble() / t.size / 3 }
+            }
+            val p = Probe(RfbConfig("127.0.0.1", port, a[3], "hemmelig", jpeg = jpeg)); p.client.start(); p.up.await(15, TimeUnit.SECONDS); p.client.pointer(5, 5, 0); Thread.sleep(1500)
+            val size = HashMap<Quality, Long>()
+            for (q in listOf(Quality.SHARP, Quality.BALANCED, Quality.LOW, Quality.SHARP, Quality.LOW, Quality.BALANCED)) {
+                val before = p.client.bytesReceived; p.client.changeEncodings(q.encodings); Thread.sleep(2500)
+                val kb = (p.client.bytesReceived - before) / 1024; size.putIfAbsent(q, kb); val e = error(p)
+                check("$q", p.error == null && p.closed.count == 1L && e < (if (q == Quality.SHARP) 0.05 else if (q == Quality.BALANCED) 5.5 else 9.0), "avvik %.2f, $kb kB ${p.error?.message ?: ""}".format(e))
+            }
+            // TigerVNC sender hele bildet på nytt uten tap når skjermen står stille, så der sier summen ingenting
+            if (a[4] == "size") check("lavere kvalitet gir mindre data", size[Quality.LOW]!! < size[Quality.BALANCED]!! && size[Quality.BALANCED]!! < size[Quality.SHARP]!!, size.toString())
+            p.client.close()
+        }
         "freeze" -> {
             val p = Probe(RfbConfig("127.0.0.1", port, password = "hemmelig", silenceLimitMs = 15_000)); p.client.start(); p.up.await(10, TimeUnit.SECONDS)
             Thread.sleep(25_000); check("stille skjerm holdes tilkoblet", p.error == null && p.closed.count == 1L)
             val pid = a[3]; sh(display, "kill -STOP $pid"); p.closed.await(45, TimeUnit.SECONDS); sh(display, "kill -CONT $pid")
-            check("vakthund oppdager hengt server", p.error != null, p.error?.message ?: "")
+            check("vakthund oppdager hengt server", p.error != null, p.error?.message ?: "status på prosess $pid: ${File("/proc/$pid/stat").takeIf { it.exists() }?.readText()?.take(40)}, lukket ${p.closed.count == 0L}")
         }
         "down" -> { val p = Probe(RfbConfig("127.0.0.1", port)); p.client.start(); p.closed.await(10, TimeUnit.SECONDS); check("server nede", p.error?.retry == true, p.error?.message ?: "") }
     }

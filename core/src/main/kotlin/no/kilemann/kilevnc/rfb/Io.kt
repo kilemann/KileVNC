@@ -19,6 +19,10 @@ class RfbInput(@Volatile private var src: InputStream) {
     private var pos = 0
     private var end = 0
 
+    /** Antall byte mottatt, etter eventuell dekryptering. */
+    @Volatile var received = 0L
+        private set
+
     /** Når det sist kom data (ms). Leses av vakthunden. */
     @Volatile var lastRx = System.nanoTime() / 1_000_000
         private set
@@ -39,6 +43,7 @@ class RfbInput(@Volatile private var src: InputStream) {
         pos = 0
         end = n
         lastRx = System.nanoTime() / 1_000_000
+        received += n
     }
 
     fun u8(): Int {

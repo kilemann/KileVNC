@@ -7,12 +7,17 @@ object Encoding {
     const val RAW = 0
     const val COPY_RECT = 1
     const val HEXTILE = 5
+    const val TIGHT = 7
     const val ZRLE = 16
     const val DESKTOP_SIZE = -223
     const val POINTER_POS = -232
     const val CURSOR = -239
     const val EXT_DESKTOP_SIZE = -308
     const val EXT_CLIPBOARD = 0xC0A1E5CE.toInt()
+
+    /** 0 er grovest og 9 er best. Uten denne sender ikke serveren JPEG. */
+    fun jpegQuality(level: Int) = -32 + level
+    fun compression(level: Int) = -256 + level
 
     /** Foretrukket rekkefølge, best først. */
     val PICTURE = listOf(ZRLE, HEXTILE, COPY_RECT, RAW)
@@ -75,6 +80,14 @@ class HextileDecoder {
     }
 }
 
+/**
+ * Starter disse dataene en ny zlib-strøm? RFB krever én strøm gjennom hele økten, men wayvnc begynner på nytt når
+ * kodingen byttes. En fortsettelse med samme første byte (0x78) ville vært en rå blokk med feil kontrollfelt, så
+ * den gamle strømmen feiler alltid med en gang og kan trygt byttes ut.
+ */
+internal fun startsZlib(b: ByteArray, len: Int) =
+    len >= 2 && (b[0].toInt() and 0x0F) == 8 && (((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)) % 31 == 0
+
 class ZrleDecoder {
     private val inflater = Inflater() // Samme zlib-strøm gjennom hele økten
     private var packed = ByteArray(0)
@@ -118,6 +131,15 @@ class ZrleDecoder {
             got += n
         }
         inflater.setInput(packed, 0, len)
+        if (len > 0) {
+            end = try { inflater.inflate(out) } catch (e: DataFormatException) {
+                if (!startsZlib(packed, len)) bad()
+                inflater.reset()
+                inflater.setInput(packed, 0, len)
+                try { inflater.inflate(out) } catch (e: DataFormatException) { bad() }
+            }
+            pos = 0
+        }
         for (ty in y until y + h step 64) for (tx in x until x + w step 64) {
             val tw = minOf(64, x + w - tx)
             val th = minOf(64, y + h - ty)

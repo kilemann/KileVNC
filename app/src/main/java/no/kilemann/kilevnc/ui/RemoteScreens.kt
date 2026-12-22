@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Keyboard
@@ -55,6 +56,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +100,7 @@ import no.kilemann.kilevnc.data.Phase
 import no.kilemann.kilevnc.data.Screen
 import no.kilemann.kilevnc.data.Session
 import no.kilemann.kilevnc.rfb.Keysym
+import no.kilemann.kilevnc.rfb.Quality
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -185,7 +188,7 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
                     VerticalDivider(Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
                 } else Spacer(Modifier.weight(1f))
                 LockIcon(session)
-                MoreAction(vm, Modifier.width(108.dp), beside = true, extra)
+                MoreAction(vm, session, Modifier.width(108.dp), beside = true, extra)
             } else {
                 if (keysVisible) Keys(session, Modifier.fillMaxWidth().height(KEYS).background(MaterialTheme.colorScheme.surfaceContainerHigh))
                 Row(
@@ -194,7 +197,7 @@ fun RemoteScreen(vm: AppViewModel, session: Session) {
                 ) {
                     main(Modifier.weight(1f), false)
                     LockIcon(session)
-                    MoreAction(vm, Modifier.weight(1f), beside = false, extra)
+                    MoreAction(vm, session, Modifier.weight(1f), beside = false, extra)
                 }
             }
         }
@@ -250,7 +253,7 @@ private fun MultilineDialog(onType: () -> Unit, onPaste: () -> Unit, onCancel: (
 
 /** Det som brukes sjelden: styring, pekerfart og frakobling. [extra] legger til valg som hører til skjermbildet. */
 @Composable
-private fun MoreAction(vm: AppViewModel, modifier: Modifier, beside: Boolean, extra: @Composable (MenuItem) -> Unit) {
+private fun MoreAction(vm: AppViewModel, s: Session, modifier: Modifier, beside: Boolean, extra: @Composable (MenuItem) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val item: MenuItem = { text, icon, onClick ->
         DropdownMenuItem({ Text(text) }, { open = false; onClick() }, leadingIcon = { Icon(icon, null) })
@@ -263,6 +266,11 @@ private fun MoreAction(vm: AppViewModel, modifier: Modifier, beside: Boolean, ex
                 { Text(text) }, { if (vm.trackpad != trackpad) vm.toggleTrackpad() }, leadingIcon = { Icon(icon, null) },
                 trailingIcon = { if (vm.trackpad == trackpad) Icon(Icons.Filled.Check, "Valgt") },
             )
+            val others = vm.otherDevices()
+            if (others.isNotEmpty()) {
+                others.forEach { d -> item("Bytt til ${d.name}", Icons.Filled.DesktopWindows) { vm.switchTo(d.id) } }
+                HorizontalDivider()
+            }
             mode("Berøring: klikk der du trykker", Icons.Filled.TouchApp, false)
             mode("Styreplate: dra for å flytte pekeren", Icons.Filled.SwipeRight, true)
             if (vm.trackpad) Column(Modifier.width(300.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -271,6 +279,14 @@ private fun MoreAction(vm: AppViewModel, modifier: Modifier, beside: Boolean, ex
                     vm.pointerSpeed, vm::changePointerSpeed, Modifier.semantics { contentDescription = "Pekerfart" },
                     valueRange = 0.5f..4f, steps = 13, // Hakk på 0,25
                 )
+            }
+            HorizontalDivider()
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Bildekvalitet")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((q, name) in listOf(Quality.SHARP to "Skarp", Quality.BALANCED to "Balansert", Quality.LOW to "Lav"))
+                        FilterChip(s.quality == q, { vm.changeQuality(s, q) }, { Text(name) })
+                }
             }
             HorizontalDivider()
             extra(item)

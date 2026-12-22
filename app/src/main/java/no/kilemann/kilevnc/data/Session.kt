@@ -1,22 +1,25 @@
 package no.kilemann.kilevnc.data
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.CopyOnWriteArraySet
 import no.kilemann.kilevnc.rfb.Button
 import no.kilemann.kilevnc.rfb.CursorImage
 import no.kilemann.kilevnc.rfb.Framebuffer
+import no.kilemann.kilevnc.rfb.JpegDecoder
 import no.kilemann.kilevnc.rfb.Keysym
+import no.kilemann.kilevnc.rfb.Quality
 import no.kilemann.kilevnc.rfb.RfbClient
 import no.kilemann.kilevnc.rfb.RfbConfig
 import no.kilemann.kilevnc.rfb.RfbException
 import no.kilemann.kilevnc.rfb.RfbListener
 import no.kilemann.kilevnc.rfb.SecurityType
-import java.util.concurrent.CopyOnWriteArraySet
 
 enum class Phase { CONNECTING, CONNECTED, WAITING, FAILED }
 
@@ -38,6 +41,15 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     /** Ctrl, Alt osv. som er låst til neste tastetrykk. */
     var modifiers by mutableStateOf(emptySet<Int>())
         private set
+
+    var quality by mutableStateOf(device.quality)
+        private set
+
+    fun changeQuality(q: Quality) {
+        quality = q
+        device = device.copy(quality = q)
+        client?.changeEncodings(q.encodings)
+    }
 
     // Leses av tegneflatene
     @Volatile var bitmap: Bitmap? = null
@@ -83,7 +95,7 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
                 if (known == null) main.post { remember(key) }
                 else if (known != key) main.post { if (listener.client === client) changedKey = key }
                 known == null || known == key
-            }),
+            }, encodings = quality.encodings, jpeg = AndroidJpeg),
             listener,
         )
         listener.client = c
@@ -260,4 +272,12 @@ class Session(device: Device, private val onServerKey: (id: String, key: String)
     }
 
     private companion object { val DELAYS = longArrayOf(1_000, 3_000, 10_000, 30_000) }
+}
+
+private object AndroidJpeg : JpegDecoder {
+    override fun decode(data: ByteArray, length: Int, w: Int, h: Int): IntArray? {
+        val b = BitmapFactory.decodeByteArray(data, 0, length) ?: return null
+        if (b.width != w || b.height != h) return null
+        return IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h); b.recycle() }
+    }
 }

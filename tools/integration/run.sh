@@ -1,5 +1,5 @@
 #!/bin/bash
-# Krever: kotlinc, tigervnc-standalone-server, tigervnc-tools, x11vnc, xvfb, x11-apps, x11-xserver-utils, xterm, xdotool, xclip
+# Krever: kotlinc, tigervnc-standalone-server, tigervnc-tools, x11vnc, xvfb, x11-apps, x11-xserver-utils, xterm, xdotool, xclip, imagemagick, og helst wayvnc, sway, swaybg, grim
 cd "$(dirname "$0")/../.." || exit 1
 export LC_ALL=C.UTF-8
 T=$(mktemp -d); PIDS=()
@@ -24,6 +24,18 @@ echo "== x11vnc, bilde"; run picture 5973 :73
 echo "== x11vnc, innlogging"; run auth 5973 :73 2 ""
 echo "== x11vnc, betjening"; run input 5973 :73 nei
 echo "== Utklippstavle"; run clip 5971 :71 UTF8_STRING 1; run clip 5973 :73 UTF8_STRING 65
+echo "== Bildekvalitet"
+convert -size 1024x768 plasma:fractal "$T/bg.png"
+for d in 71 73; do DISPLAY=:$d display -window root "$T/bg.png"; done; sleep 1
+run quality 5971 :71 "" nei; run quality 5973 :73 "" size
+if command -v wayvnc sway >/dev/null; then
+  export XDG_RUNTIME_DIR="$T/run"; mkdir -m 700 "$T/run"
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$T/k.pem" -out "$T/c.pem" -subj /CN=x -days 9 2>/dev/null
+  printf '%s\n' enable_auth=true username=kile password=hemmelig rsa_private_key_file="$T/rsa.pem" private_key_file="$T/k.pem" certificate_file="$T/c.pem" address=127.0.0.1 port=5975 >"$T/way.conf"
+  printf 'output HEADLESS-1 resolution 1024x768 bg %s fill\nxwayland disable\nexec wayvnc -C %s\n' "$T/bg.png" "$T/way.conf" >"$T/sway.conf"
+  WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$T/sway.conf" >"$T/sway.log" 2>&1 & PIDS+=($!); sleep 5
+  echo "== wayvnc"; WAYLAND_DISPLAY=$(ls "$T/run" | grep -E '^wayland-[0-9]+$' | head -1) run quality 5975 wayland kile size
+else echo "(wayvnc er ikke installert, hopper over)"; fi
 echo "== Statussjekk"
 Xtigervnc :74 -rfbport 5974 -geometry 800x600 -depth 24 -PasswordFile "$T/pw" -localhost -SecurityTypes VncAuth >"$T/d.log" 2>&1 & PIDS+=($!); sleep 2
 run probe 5974 :74

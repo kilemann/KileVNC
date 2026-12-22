@@ -55,7 +55,7 @@ object Probe {
     }
 
     private fun RfbConfig.copyForProbe() = RfbConfig(
-        host, port, username, password, trustKey, encodings, securityTypes,
+        host, port, username, password, trustKey, encodings, securityTypes = securityTypes,
         connectTimeoutMs = minOf(connectTimeoutMs, 3_000), probeOnly = true,
     )
 }

@@ -67,6 +67,43 @@ class CoreTest {
         assertEquals(null, Clipboard.unpack(Clipboard.pack("x".repeat(Clipboard.MAX_BYTES + 1)), 0))
     }
 
+    private fun tight(w: Int, h: Int, vararg data: Int): IntArray {
+        val fb = Framebuffer(w, h)
+        TightDecoder(null).decode(RfbInput(ByteArrayInputStream(ByteArray(data.size) { data[it].toByte() })), fb, 0, 0, w, h)
+        return IntArray(w * h) { fb.pixels[it] and 0xFFFFFF }
+    }
+
+    @Test fun tightFargerOgFiltre() {
+        assertArrayEquals(intArrayOf(0x010203, 0x010203), tight(2, 1, 0x80, 1, 2, 3))
+        assertArrayEquals(intArrayOf(0x0A0B0C, 0x010203), tight(2, 1, 0x00, 10, 11, 12, 1, 2, 3))
+        // Palett med to farger: én bit per piksel
+        assertArrayEquals(intArrayOf(0x000001, 0x000002, 0x000001), tight(3, 1, 0x40, 1, 1, 0, 0, 1, 0, 0, 2, 0x40))
+        // Gradient: andre piksel er avviket fra den første
+        assertArrayEquals(intArrayOf(0x0A0A0A, 0x0B0A09), tight(2, 1, 0x40, 2, 10, 10, 10, 1, 0, 255))
+    }
+
+    @Test fun ugyldigTightAvvises() {
+        assertThrows(RfbException::class.java) { tight(1, 1, 0xF0) }
+        assertThrows(RfbException::class.java) { tight(1, 1, 0x90, 2, 0, 0) }
+        assertThrows(RfbException::class.java) { tight(1, 1, 0x40, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9) }
+    }
+
+    @Test fun sikkerhetskopiKreverRiktigPassord() {
+        val file = Backup.seal("Blåbær €", "langt passord")
+        assertEquals("Blåbær €", Backup.open(file, "langt passord"))
+        assertEquals(null, Backup.open(file, "feil passord"))
+        assertEquals(null, Backup.open(file.dropLast(9), "langt passord"))
+        assertEquals(null, Backup.open("noe annet", "x"))
+        assertEquals(false, file.contains("Bl"+"åbær"))
+    }
+
+    @Test fun versjonerOgNyheter() {
+        assertEquals(true, Versions.isNewer("0.10.0", "0.9.3"))
+        assertEquals(false, Versions.isNewer("v0.9.0", "0.9.0"))
+        assertEquals(false, Versions.isNewer("0.8.9", "0.9"))
+        assertEquals("### Nytt\n- B", Versions.notes("# Logg\n\n## [0.2.0] – dato\n\n### Nytt\n- B\n\n## [0.1.0]\n- A", "0.2.0"))
+    }
+
     @Test fun overlappendeKopiNedoverØdeleggerIkkeKilden() {
         val fb = Framebuffer(1, 4)
         for (i in 0..3) fb.pixels[i] = i

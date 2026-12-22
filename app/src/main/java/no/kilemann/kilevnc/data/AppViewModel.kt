@@ -1,18 +1,24 @@
 package no.kilemann.kilevnc.data
 
 import android.app.Application
-import androidx.compose.runtime.getValue
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import java.io.IOException
+import java.util.concurrent.Executors
+import no.kilemann.kilevnc.BuildConfig
+import no.kilemann.kilevnc.rfb.Backup
 import no.kilemann.kilevnc.rfb.Probe
 import no.kilemann.kilevnc.rfb.ProbeResult
+import no.kilemann.kilevnc.rfb.Quality
 import no.kilemann.kilevnc.rfb.RfbConfig
-import java.util.concurrent.Executors
+import no.kilemann.kilevnc.rfb.Versions
 
 sealed interface Screen {
     data object Devices : Screen
@@ -164,7 +170,128 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         go(Screen.Devices)
     }
 
-    fun setVisible(v: Boolean) { visible = v; applyRates(); if (v) checkAll() else stopChecking() }
+    fun changeQuality(s: Session, q: Quality) {
+        s.changeQuality(q)
+        val i = devices.indexOfFirst { it.id == s.device.id }
+        if (i >= 0) { devices[i] = devices[i].copy(quality = q); store.save(devices) }
+    }
+
+    /** Maskinene du kan bytte til. Fra rutenettet bare de som allerede er tilkoblet, så de andre ikke brytes. */
+    fun otherDevices(): List<Device> {
+        val s = screen as? Screen.Remote ?: return emptyList()
+        return devices.filter { it.id != s.id && (!s.fromGrid || session(it.id) != null) }
+    }
+
+    fun switchTo(id: String) {
+        if ((screen as? Screen.Remote)?.fromGrid == true) go(Screen.Remote(id, fromGrid = true)) else openOne(id)
+    }
+
+    // ---- Sikkerhetskopi ----
+
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "filer").apply { isDaemon = true } }
+    /** Vises til brukeren etter lagring eller henting. */
+    var backupMessage by mutableStateOf<String?>(null)
+    /** Sikkerhetskopi som er valgt, men mangler passord. */
+    var pendingImport by mutableStateOf<String?>(null)
+    var backupBusy by mutableStateOf(false)
+        private set
+    /** Holdes bare i minnet mens filvelgeren er åpen. */
+    var exportPassword = ""
+
+    private fun background(work: () -> (() -> Unit)) {
+        backupBusy = true
+        io.execute {
+            val after = try { work() } catch (e: Exception) { { backupMessage = "Det gikk ikke: ${e.message ?: e.javaClass.simpleName}" } }
+            main.post { backupBusy = false; after() }
+        }
+    }
+
+    fun exportTo(uri: Uri) {
+        val list = devices.toList()
+        val password = exportPassword
+        exportPassword = ""
+        // Android kan ha stengt appen mens filvelgeren var åpen
+        if (password.isEmpty()) { backupMessage = "Kopien ble ikke lagret. Prøv en gang til."; return }
+        background {
+            val text = Backup.seal(store.export(list), password)
+            val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Kan ikke skrive til filen")
+            out.use { it.write(text.toByteArray()) }
+            val done = { backupMessage = if (list.size == 1) "1 maskin er lagret i sikkerhetskopien" else "${list.size} maskiner er lagret i sikkerhetskopien" }
+            done
+        }
+    }
+
+    fun readImport(uri: Uri) = background {
+        val b = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readNBytes(2_000_000) } ?: throw IOException("Kan ikke lese filen")
+        val text = String(b)
+        val done = { if (Backup.isBackup(text)) pendingImport = text else backupMessage = "Dette er ikke en sikkerhetskopi fra KileVNC" }
+        done
+    }
+
+    /** Maskiner som finnes fra før (samme maskin eller samme adresse og port), erstattes. Andre beholdes. */
+    fun finishImport(password: String) {
+        val file = pendingImport ?: return
+        background {
+            val list = Backup.open(file, password)?.let(store::import)
+            val done = {
+                if (list == null) backupMessage = "Feil passord, eller så er filen skadet"
+                else {
+                    pendingImport = null
+                    list.forEach { d ->
+                        val i = devices.indexOfFirst { it.id == d.id }.takeIf { it >= 0 } ?: devices.indexOfFirst { it.host == d.host && it.port == d.port }
+                        if (i >= 0) { status.remove(devices[i].id); devices[i] = d.copy(id = devices[i].id) } else devices.add(d)
+                    }
+                    store.save(devices)
+                    backupMessage = if (list.size == 1) "1 maskin er hentet" else "${list.size} maskiner er hentet"
+                }
+            }
+            done
+        }
+    }
+
+    // ---- Oppdatering ----
+
+    private val updater = Updater(app)
+    private val net = Executors.newSingleThreadExecutor { r -> Thread(r, "oppdatering").apply { isDaemon = true } }
+    var update by mutableStateOf<UpdateState>(UpdateState.Idle)
+        private set
+    val canInstall get() = updater.canInstall()
+
+    /** Uten [manual] sjekkes det høyst én gang i døgnet, og feil vises ikke. */
+    fun checkForUpdate(manual: Boolean) {
+        if (update is UpdateState.Checking || update is UpdateState.Downloading || update is UpdateState.Installing) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - settings.getLong("oppdatering-sjekket", 0) in 0 until 24 * 3_600_000L) return
+        if (manual) update = UpdateState.Checking
+        net.execute {
+            val r = try {
+                val latest = updater.latest()
+                settings.edit().putLong("oppdatering-sjekket", now).apply()
+                if (Versions.isNewer(latest.version, BuildConfig.VERSION_NAME)) UpdateState.Available(latest) else if (manual) UpdateState.UpToDate else UpdateState.Idle
+            } catch (e: Exception) {
+                if (manual) UpdateState.Failed("Fikk ikke sjekket: ${e.message ?: "ingen nettforbindelse"}") else return@execute
+            }
+            main.post { update = r }
+        }
+    }
+
+    fun installUpdate() {
+        val r = (update as? UpdateState.Available)?.release ?: return
+        update = UpdateState.Downloading(r, 0f)
+        InstallReceiver.onFailure = { update = UpdateState.Available(r) }
+        net.execute {
+            try {
+                var shown = 0
+                val apk = updater.download(r) { p -> val pct = (p * 100).toInt(); if (pct != shown) { shown = pct; main.post { update = UpdateState.Downloading(r, p) } } }
+                main.post { update = UpdateState.Installing(r) }
+                updater.install(apk)
+            } catch (e: Exception) {
+                main.post { update = UpdateState.Failed("Oppdateringen feilet: ${e.message ?: e.javaClass.simpleName}") }
+            }
+        }
+    }
+
+    fun setVisible(v: Boolean) { visible = v; if (v) checkForUpdate(manual = false); applyRates(); if (v) checkAll() else stopChecking() }
 
     /** Full fart på skjermen du betjener, 2 bilder/s i rutenettet, og ingenting når det ikke vises. */
     private fun applyRates() {
@@ -179,5 +306,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { stopChecking(); prober.shutdownNow(); sessions.forEach { it.close() } }
+    override fun onCleared() { InstallReceiver.onFailure = null; stopChecking(); prober.shutdownNow(); io.shutdown(); net.shutdownNow(); sessions.forEach { it.close() } }
 }

@@ -2,6 +2,14 @@
 
 Alle endringer i KileVNC. Versjonsnummer følger `MAJOR.MINOR.PATCH`.
 
+## [0.9.0] – 2026-12-22
+
+### Nytt
+- Oppdatering i appen, under (i). Appen sjekker også selv én gang i døgnet og viser det øverst i listen
+- «Bytt til …» under «Mer»: gå rett til en annen maskin uten å gå via listen
+- Sikkerhetskopi av maskinene med passord i en kryptert fil, under (i)
+- Bildekvalitet under «Mer»: Skarp, Balansert eller Lav. Huskes for hver maskin
+
 ## [0.8.1] – 2026-12-22
 
 ### Nytt

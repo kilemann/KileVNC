@@ -1,5 +1,11 @@
 package no.kilemann.kilevnc.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,7 +44,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -65,6 +73,7 @@ import no.kilemann.kilevnc.BuildConfig
 import no.kilemann.kilevnc.data.AppViewModel
 import no.kilemann.kilevnc.data.Device
 import no.kilemann.kilevnc.data.Screen
+import no.kilemann.kilevnc.data.UpdateState
 import no.kilemann.kilevnc.rfb.ProbeResult
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,11 +117,17 @@ fun DevicesScreen(vm: AppViewModel) {
                     Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button({ vm.go(Screen.Edit(Device(), isNew = true)) }) { Text("Legg til enhet") }
+                TextButton({ vm.go(Screen.Info) }) { Text("Hent fra sikkerhetskopi") }
             }
         } else LazyColumn(
             Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            (vm.update as? UpdateState.Available)?.let { u ->
+                item {
+                    TextButton({ vm.go(Screen.Info) }, Modifier.fillMaxWidth()) { Text("Versjon ${u.release.version} er klar. Trykk for å oppdatere") }
+                }
+            }
             items(vm.devices, key = { it.id }) { d ->
                 Card(
                     Modifier.fillMaxWidth().clickable { vm.openOne(d.id) },
@@ -250,6 +265,11 @@ fun InfoScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
             val head = MaterialTheme.typography.titleMedium
             Text("Versjon ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            UpdateSection(vm)
+            Text("Sikkerhetskopi", style = head)
+            BackupSection(vm)
+            Text("Bildekvalitet", style = head)
+            Text("Velges under «Mer» når du er tilkoblet, og huskes for hver maskin.\n«Skarp» viser hver piksel riktig. «Balansert» og «Lav» forenkler bildet og er raskere når det er foto eller video på skjermen. Er det mest tekst, kan «Skarp» være raskest, særlig mot Raspberry Pi.")
             Text("Berøring", style = head)
             Text("Trykk: venstreklikk der du trykker\nHold inne, eller trykk med to fingre: høyreklikk\nDra: dra med venstre knapp nede\nTo fingre: rull, eller flytt utsnittet når du har zoomet\nKlyp: zoom")
             Text("Styreplate", style = head)
@@ -264,4 +284,83 @@ fun InfoScreen(vm: AppViewModel) {
             Text(changelog.substringAfter("\n## ", "").let { "## $it" }, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+@Composable
+private fun UpdateSection(vm: AppViewModel) {
+    val context = LocalContext.current
+    when (val u = vm.update) {
+        is UpdateState.Idle -> Button({ vm.checkForUpdate(manual = true) }) { Text("Se etter oppdatering") }
+        is UpdateState.Checking -> Text("Sjekker …")
+        is UpdateState.UpToDate -> Text("Du har nyeste versjon")
+        is UpdateState.Available -> {
+            Text("Versjon ${u.release.version} er klar", style = MaterialTheme.typography.titleMedium)
+            if (u.release.notes.isNotEmpty()) Text(u.release.notes, style = MaterialTheme.typography.bodySmall)
+            Button({
+                if (vm.canInstall) vm.installUpdate()
+                else {
+                    Toast.makeText(context, "Slå på tillatelsen, gå tilbake og trykk «Oppdater» igjen", Toast.LENGTH_LONG).show()
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+                }
+            }) { Text("Oppdater") }
+        }
+        is UpdateState.Downloading -> {
+            Text("Laster ned ${u.release.version} …")
+            LinearProgressIndicator({ u.progress }, Modifier.fillMaxWidth())
+        }
+        is UpdateState.Installing -> Text("Installerer ${u.release.version}. Appen lukkes, så du må åpne den igjen etterpå.")
+        is UpdateState.Failed -> {
+            Text(u.message, color = MaterialTheme.colorScheme.error)
+            Button({ vm.checkForUpdate(manual = true) }) { Text("Prøv igjen") }
+        }
+    }
+}
+
+@Composable
+private fun BackupSection(vm: AppViewModel) {
+    var askExport by rememberSaveable { mutableStateOf(false) }
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { it?.let(vm::exportTo) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readImport) }
+    Text("Lagrer maskinene med passord i en kryptert fil, så du kan hente dem på en annen enhet eller etter ny installasjon.")
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button({ vm.backupMessage = null; askExport = true }, enabled = vm.devices.isNotEmpty() && !vm.backupBusy) { Text("Lagre kopi") }
+        OutlinedButton({ vm.backupMessage = null; open.launch(arrayOf("*/*")) }, enabled = !vm.backupBusy) { Text("Hent kopi") }
+    }
+    if (vm.backupBusy) Text("Jobber …") else vm.backupMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+    if (askExport) PasswordDialog(
+        "Passord for kopien", "Du trenger dette passordet for å hente kopien. Det lagres ikke, og kan ikke gjenopprettes.", repeat = true, message = null, busy = false,
+        onCancel = { askExport = false },
+    ) { vm.exportPassword = it; askExport = false; create.launch("KileVNC-maskiner.kilevnc") }
+    if (vm.pendingImport != null) PasswordDialog(
+        "Hent sikkerhetskopi", "Skriv passordet du valgte da kopien ble laget. Maskiner som finnes fra før, blir erstattet.", repeat = false, vm.backupMessage, vm.backupBusy,
+        onCancel = { vm.pendingImport = null; vm.backupMessage = null },
+    ) { vm.backupMessage = null; vm.finishImport(it) }
+}
+
+@Composable
+private fun PasswordDialog(
+    title: String, text: String, repeat: Boolean, message: String?, busy: Boolean, onCancel: () -> Unit, onDone: (String) -> Unit,
+) {
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    val options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text)
+                OutlinedTextField(first, { first = it }, label = { Text(if (repeat) "Passord (minst 8 tegn)" else "Passord for kopien") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = options)
+                if (repeat) OutlinedTextField(second, { second = it }, label = { Text("Gjenta passordet") }, singleLine = true,
+                    isError = second.isNotEmpty() && second != first, visualTransformation = PasswordVisualTransformation(), keyboardOptions = options)
+                if (busy) Text("Jobber …") else if (message != null) Text(message, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton({ onDone(first) }, enabled = !busy && if (repeat) first.length >= 8 && first == second else first.isNotEmpty()) { Text(if (repeat) "Velg hvor" else "Hent") }
+        },
+        dismissButton = { TextButton(onCancel) { Text("Avbryt") } },
+    )
 }

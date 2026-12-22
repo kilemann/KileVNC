@@ -10,7 +10,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Start VNC-servere
@@ -22,6 +22,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download -p KileVNC.apk
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Bygg en «gammel» utgave som skal oppdatere seg selv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "NYESTE=$(gh release view --json tagName --jq '.tagName' | sed 's/^v//')" >> "$GITHUB_ENV"
+          sed -i 's/^val appVersionName = .*/val appVersionName = "0.0.1"/; s/^val appVersionCode = .*/val appVersionCode = 1/' app/build.gradle.kts
+          chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon -q
+          cp app/build/outputs/apk/release/app-release.apk gammel.apk
       - name: Slå på KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

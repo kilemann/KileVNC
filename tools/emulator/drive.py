@@ -68,6 +68,28 @@ def crash(t, e, tb):
     check("testskriptet", False, "".join(traceback.format_exception(t, e, tb))); shot("avbrutt"); finish()
 sys.excepthook = crash
 
+def tap_any(*labels):
+    for _ in range(8):
+        for l in labels:
+            if find(l, 0): return tap(l)
+    tap(labels[0])
+def version(): return (re.findall(r"versionName=(\S+)", adb("shell", "dumpsys", "package", PKG)) or ["?"])[0]
+
+# Oppdatering: en gammel utgave skal kunne oppdatere seg selv til nyeste release
+if os.path.exists("gammel.apk"):
+    adb("install", "-r", "gammel.apk"); old = version()
+    adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(8)
+    tap("Om appen"); time.sleep(1)
+    if find("Se etter oppdatering", 1): tap("Se etter oppdatering")
+    check("finner ny versjon", find("Oppdater", 20) is not None); shot("0-oppdatering"); tap("Oppdater")
+    for _ in range(40):
+        time.sleep(2)
+        if version() != old: break
+        for l in ("Update", "UPDATE", "Install"):
+            if find(l, 0): shot("0b-bekreft"); tap(l); break
+    check("appen oppdaterer seg selv", version() == os.environ.get("NYESTE", "") != old, f"{old} -> {version()}, nyeste er {os.environ.get('NYESTE')}")
+    adb("uninstall", PKG)
 adb("install", "-r", "KileVNC.apk")
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("logcat", "-c")
@@ -210,6 +232,17 @@ mer("Koble fra"); tap("Koble fra"); time.sleep(2)
 def keyboard(): return "mInputShown=true" in adb("shell", "dumpsys", "input_method")
 check("tastaturet lukkes når man går ut", not keyboard())
 
+tap("MiniPC"); time.sleep(4)
+tap("Mer"); time.sleep(1); tap("Lav"); time.sleep(3); shot("4j-mer-kvalitet"); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1); shot("4k-lav-kvalitet")
+check("lav kvalitet virker", find("Prøv igjen", 1) is None)
+mer("Bytt til Pi"); time.sleep(4); shot("4l-byttet")
+check("bytter rett til en annen maskin", find("Skjermen til Pi", 5) is not None and find("Kryptert økt", 5) is not None)
+mer("Bytt til MiniPC"); time.sleep(4); tap("Mer"); time.sleep(1)
+chosen = [t for t in ("Skarp", "Balansert", "Lav") if any(n.get("checked") == "true" and any(c.get("text") == t for c in n.iter("node")) for n in nodes())]
+check("kvaliteten huskes for maskinen", chosen == ["Lav"], str(chosen)); tap("Balansert"); time.sleep(2)
+adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1); check("balansert kvalitet virker", find("Prøv igjen", 1) is None)
+mer("Koble fra"); tap("Koble fra"); time.sleep(1)
+
 boxes = [n for n in nodes() if n.get("checkable") == "true"]
 for b in boxes:
     c = list(map(int, re.findall(r"\d+", b.get("bounds")))); adb("shell", "input", "tap", str((c[0]+c[2])//2), str((c[1]+c[3])//2)); time.sleep(0.5)
@@ -250,4 +283,17 @@ tap("Xfce"); time.sleep(5); hidden = not pointer_visible("8h-uten-peker")
 check("appens peker kan skjules per maskin", shown and hidden, f"synlig før: {shown}, skjult etter: {hidden}")
 mer("Koble fra"); tap("Koble fra"); time.sleep(1)
 tap("Om appen"); time.sleep(1); shot("9-om")
+# Sikkerhetskopi: lagre, tøm appen helt, og hent tilbake
+tap("Lagre kopi"); time.sleep(1)
+for l in ("Passord (minst 8 tegn)", "Gjenta passordet"): tap(l); adb("shell", "input", "text", "kopipassord1"); time.sleep(0.5)
+shot("9b-passord"); tap("Velg hvor"); time.sleep(4); shot("9c-lagre"); tap_any("SAVE", "Save")
+check("sikkerhetskopi lagret", find("4 maskiner er lagret i sikkerhetskopien", 20) is not None)
+adb("shell", "pm", "clear", PKG); adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(5)
+tap("Hent fra sikkerhetskopi"); time.sleep(1); tap("Hent kopi"); time.sleep(4); shot("9d-velg")
+tap_any("KileVNC-maskiner.kilevnc", "KileVNC-maskiner.kilevnc.bin"); time.sleep(2)
+tap("Passord for kopien"); adb("shell", "input", "text", "feilpassord"); time.sleep(0.5); tap("Hent")
+wrong = find("Feil passord, eller så er filen skadet", 15) is not None; shot("9e-feil")
+tap("Passord for kopien"); [adb("shell", "input", "keyevent", "KEYCODE_DEL") for _ in range(14)]; adb("shell", "input", "text", "kopipassord1"); time.sleep(0.5); tap("Hent")
+back = find("4 maskiner er hentet", 20) is not None; tap("Tilbake"); time.sleep(6); shot("9f-hentet")
+check("sikkerhetskopi hentet med passordene", wrong and back and any(n.get("text", "").startswith("Klar · ") for n in nodes()), f"feil passord avvist: {wrong}, hentet: {back}")
 finish()

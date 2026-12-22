@@ -20,6 +20,8 @@ class RfbConfig(
     /** Får fingeravtrykket til serverens nøkkel (bare RSA-AES). Returner false for å avbryte. */
     val trustKey: (String) -> Boolean = { true },
     val encodings: List<Int> = Encoding.PICTURE,
+    /** Må være satt for at [Quality.BALANCED] og [Quality.LOW] skal kunne brukes. */
+    val jpeg: JpegDecoder? = null,
     val securityTypes: List<Int> = SecurityType.PREFERRED,
     val connectTimeoutMs: Int = 8_000,
     /** Bare logg inn og koble fra igjen. Brukes for å se om maskinen er klar. */
@@ -90,6 +92,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
     private val raw = RawDecoder()
     private val hextile = HextileDecoder()
     private val zrle = ZrleDecoder()
+    private val tight = TightDecoder(config.jpeg)
 
     fun start() {
         Thread({ run() }, "rfb-les-${config.host}").apply { isDaemon = true }.start()
@@ -114,6 +117,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
             closeSocket()
             writer.shutdownNow()
             zrle.close()
+            tight.close()
             listener.onClosed(error)
         }
     }
@@ -203,13 +207,17 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
             .u16(255).u16(255).u16(255)
             .u8(16).u8(8).u8(0)
             .u8(0).u8(0).u8(0).sendTo(out)
-        val enc = config.encodings + Encoding.PSEUDO
-        Msg().u8(2).u8(0).u16(enc.size).also { b -> enc.forEach { b.i32(it) } }.sendTo(out)
+        sendEncodings()
 
         socket.soTimeout = 0 // Herfra passer vakthunden på
         listener.onConnected(name, type)
         resize(w, h)
-        post { ready = true; watchSince = now(); request(full = true) }
+        post {
+            ready = true
+            watchSince = now()
+            if (sentEncodings !== encodings) sendEncodings() // Byttet mens vi koblet til
+            request(full = true)
+        }
         try {
             writer.scheduleWithFixedDelay({ guard { watchdog() } }, 10, 10, TimeUnit.SECONDS)
         } catch (_: RejectedExecutionException) {}
@@ -304,6 +312,7 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
         }
         Encoding.HEXTILE -> hextile.decode(inp, fb, x, y, w, h)
         Encoding.ZRLE -> zrle.decode(inp, fb, x, y, w, h)
+        Encoding.TIGHT -> tight.decode(inp, fb, x, y, w, h)
         else -> throw RfbException("Serveren brukte en bildekoding vi ikke ba om ($enc)")
     }
 
@@ -396,6 +405,28 @@ class RfbClient(private val config: RfbConfig, private val listener: RfbListener
                 synchronized(moveLock) { if (queuedMove === m) queuedMove = null }
                 if (ready) Msg().u8(5).u8(m[2]).u16(m[0].coerceIn(0, fb.width - 1)).u16(m[1].coerceIn(0, fb.height - 1)).sendTo(out)
             }
+        }
+    }
+
+    @Volatile private var encodings = config.encodings
+    val bytesReceived get() = if (::inp.isInitialized) inp.received else 0L
+
+    private var sentEncodings: List<Int>? = null
+
+    private fun sendEncodings() {
+        val encodings = encodings
+        sentEncodings = encodings
+        val enc = encodings.filter { it != Encoding.TIGHT || config.jpeg != null } + Encoding.PSEUDO
+        Msg().u8(2).u8(0).u16(enc.size).also { b -> enc.forEach { b.i32(it) } }.sendTo(out)
+    }
+
+    /** Bytter bildekvalitet uten å koble til på nytt. Hele skjermen hentes igjen i den nye kvaliteten. */
+    fun changeEncodings(list: List<Int>) {
+        encodings = list
+        post {
+            if (!ready) return@post
+            sendEncodings()
+            if (!paused) { sendRequest(false, fb.width, fb.height); requestOut = true }
         }
     }
 
